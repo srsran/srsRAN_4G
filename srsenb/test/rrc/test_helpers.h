@@ -212,6 +212,7 @@ bool unpack_asn1(ASN1Type& asn1obj, srsran::const_byte_span pdu)
   return true;
 }
 
+int bring_rrc_to_security_mode_state(srsenb::rrc& rrc, srsran::timer_handler& timers, uint16_t rnti);
 int bring_rrc_to_reconf_state(srsenb::rrc& rrc, srsran::timer_handler& timers, uint16_t rnti);
 
 } // namespace test_helpers

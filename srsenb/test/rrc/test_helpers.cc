@@ -79,7 +79,7 @@ int parse_default_cfg(srsenb::all_args_t* args, rrc_cfg_t* rrc_cfg, phy_cfg_t* p
   return enb_conf_sections::parse_cfg_files(args, rrc_cfg, rrc_nr_cfg, phy_cfg);
 }
 
-int bring_rrc_to_reconf_state(srsenb::rrc& rrc, srsran::timer_handler& timers, uint16_t rnti)
+int bring_rrc_to_security_mode_state(srsenb::rrc& rrc, srsran::timer_handler& timers, uint16_t rnti)
 {
   srsran::unique_byte_buffer_t pdu;
 
@@ -132,6 +132,15 @@ int bring_rrc_to_reconf_state(srsenb::rrc& rrc, srsran::timer_handler& timers, u
   }
   timers.step_all();
   rrc.tti_clock();
+
+  return SRSRAN_SUCCESS;
+}
+
+int bring_rrc_to_reconf_state(srsenb::rrc& rrc, srsran::timer_handler& timers, uint16_t rnti)
+{
+  TESTASSERT(bring_rrc_to_security_mode_state(rrc, timers, rnti) == SRSRAN_SUCCESS);
+
+  srsran::unique_byte_buffer_t pdu;
 
   // Send SecurityModeComplete
   uint8_t sec_mode_complete[] = {0x28, 0x00};
