@@ -2552,7 +2552,7 @@ liblte_mme_unpack_tracking_area_identity_list_ie(uint8**                        
     tai_list->N_tais = 0;
     while (length < sent_length) {
       type    = (LIBLTE_MME_TRACKING_AREA_IDENTITY_LIST_TYPE_ENUM)(((*ie_ptr)[length] >> 5) & 0x03);
-      N_elems = (*ie_ptr)[length++] & 0x1F;
+      N_elems = ((*ie_ptr)[length++] & 0x1F) + 1;
       if (LIBLTE_MME_TRACKING_AREA_IDENTITY_LIST_TYPE_ONE_PLMN_NON_CONSECUTIVE_TACS == type) {
         mcc = ((*ie_ptr)[length] & 0x0F) * 100;
         mcc += (((*ie_ptr)[length++] >> 4) & 0x0F) * 10;
