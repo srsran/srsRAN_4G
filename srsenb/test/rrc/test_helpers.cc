@@ -142,9 +142,10 @@ int bring_rrc_to_reconf_state(srsenb::rrc& rrc, srsran::timer_handler& timers, u
 
   srsran::unique_byte_buffer_t pdu;
 
-  // Send SecurityModeComplete
+  // Send SecurityModeComplete with a valid MAC-I
   uint8_t sec_mode_complete[] = {0x28, 0x00};
   copy_msg_to_buffer(pdu, sec_mode_complete);
+  pdu->md.integrity_verified = true;
   rrc.write_pdu(rnti, 1, std::move(pdu));
   timers.step_all();
   rrc.tti_clock();

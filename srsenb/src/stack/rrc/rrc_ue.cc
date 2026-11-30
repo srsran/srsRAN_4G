@@ -19,6 +19,15 @@ using namespace asn1::rrc;
 
 namespace srsenb {
 
+/// Check if the UE can send the UL-DCCH message without integrity protection before AS security activation.
+static bool is_allowed_without_integrity(ul_dcch_msg_type_c::c1_c_::types msg_type)
+{
+  // TS 36.331 Annex A.6 lists the messages that the UE can send without integrity protection.
+  // The other listed messages answer DL messages that the eNB sends only after AS security activation.
+  return msg_type == ul_dcch_msg_type_c::c1_c_::types::ul_info_transfer or
+         msg_type == ul_dcch_msg_type_c::c1_c_::types::security_mode_fail;
+}
+
 /*******************************************************************************
   UE class
 
@@ -324,6 +333,18 @@ void rrc::ue::parse_ul_dcch(uint32_t lcid, srsran::unique_byte_buffer_t pdu)
   // Log Rx message
   parent->log_rrc_message(Rx, rnti, lcid, *pdu, ul_dcch_msg, ul_dcch_msg.msg.c1().type().to_string());
 
+  // While the security mode procedure runs, check the messages without a valid MAC-I.
+  // The UE can send only some message types without integrity protection.
+  // The SecurityModeComplete message needs a valid MAC-I (TS 33.401 section 7.2.4.5).
+  if (security_mode_pending and not pdu->md.integrity_verified and
+      not is_allowed_without_integrity(ul_dcch_msg.msg.c1().type())) {
+    parent->logger.warning("Dropping %s from rnti=0x%x and releasing the UE. Cause: Invalid MAC-I",
+                           ul_dcch_msg.msg.c1().type().to_string(),
+                           rnti);
+    parent->s1ap->user_release(rnti, asn1::s1ap::cause_radio_network_opts::unspecified);
+    return;
+  }
+
   srsran::unique_byte_buffer_t original_pdu = std::move(pdu);
   pdu                                       = srsran::make_byte_buffer();
   if (pdu == nullptr) {
@@ -371,9 +392,10 @@ void rrc::ue::parse_ul_dcch(uint32_t lcid, srsran::unique_byte_buffer_t pdu)
       set_activity_timeout(UE_INACTIVITY_TIMEOUT);
       break;
     case ul_dcch_msg_type_c::c1_c_::types::security_mode_complete:
-      handle_security_mode_complete(&ul_dcch_msg.msg.c1().security_mode_complete());
-      send_ue_cap_enquiry({asn1::rrc::rat_type_opts::options::eutra});
-      state = RRC_STATE_WAIT_FOR_UE_CAP_INFO;
+      if (handle_security_mode_complete(&ul_dcch_msg.msg.c1().security_mode_complete()) == SRSRAN_SUCCESS) {
+        send_ue_cap_enquiry({asn1::rrc::rat_type_opts::options::eutra});
+        state = RRC_STATE_WAIT_FOR_UE_CAP_INFO;
+      }
       break;
     case ul_dcch_msg_type_c::c1_c_::types::security_mode_fail:
       handle_security_mode_failure(&ul_dcch_msg.msg.c1().security_mode_fail());
@@ -1039,9 +1061,13 @@ void rrc::ue::handle_ue_info_resp(const asn1::rrc::ue_info_resp_r9_s& msg, srsra
  */
 void rrc::ue::send_security_mode_command()
 {
-  // Setup SRB1 security/integrity. Encryption is set on completion
+  // Set up SRB1 security and DL integrity protection.
+  // The UE applies integrity protection from the SecurityModeComplete message on (TS 36.331 section 5.3.4.3).
+  // Until then, PDCP reports the result of the UL MAC-I check to RRC.
   parent->pdcp->config_security(rnti, srb_to_lcid(lte_srb::srb1), ue_security_cfg.get_as_sec_cfg());
-  parent->pdcp->enable_integrity(rnti, srb_to_lcid(lte_srb::srb1));
+  parent->pdcp->enable_integrity(rnti, srb_to_lcid(lte_srb::srb1), srsran::DIRECTION_TX);
+  parent->pdcp->enable_rx_integrity_report(rnti, srb_to_lcid(lte_srb::srb1));
+  security_mode_pending = true;
 
   dl_dcch_msg_s        dl_dcch_msg;
   security_mode_cmd_s* comm = &dl_dcch_msg.msg.set_c1().set_security_mode_cmd();
@@ -1053,16 +1079,33 @@ void rrc::ue::send_security_mode_command()
   send_dl_dcch(&dl_dcch_msg);
 }
 
-void rrc::ue::handle_security_mode_complete(security_mode_complete_s* msg)
+int rrc::ue::handle_security_mode_complete(security_mode_complete_s* msg)
 {
   parent->logger.info("SecurityModeComplete transaction ID: %d", msg->rrc_transaction_id);
 
+  if (not security_mode_pending) {
+    parent->logger.warning("Ignoring SecurityModeComplete from rnti=0x%x. Cause: No pending SecurityModeCommand", rnti);
+    return SRSRAN_ERROR;
+  }
+  security_mode_pending = false;
+
+  parent->pdcp->enable_integrity(rnti, srb_to_lcid(lte_srb::srb1), srsran::DIRECTION_TXRX);
   parent->pdcp->enable_encryption(rnti, srb_to_lcid(lte_srb::srb1));
+  return SRSRAN_SUCCESS;
 }
 
 void rrc::ue::handle_security_mode_failure(security_mode_fail_s* msg)
 {
   parent->logger.info("SecurityModeFailure transaction ID: %d", msg->rrc_transaction_id);
+
+  if (not security_mode_pending) {
+    parent->logger.warning("Ignoring SecurityModeFailure from rnti=0x%x. Cause: No pending SecurityModeCommand", rnti);
+    return;
+  }
+  security_mode_pending = false;
+
+  // Release the UE, because the AS security activation failed.
+  parent->s1ap->user_release(rnti, asn1::s1ap::cause_radio_network_opts::unspecified);
 }
 
 /*

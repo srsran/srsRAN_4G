@@ -69,6 +69,13 @@ public:
     std::vector<asn1::s1ap::erab_admitted_item_s> admitted_bearers;
     std::vector<asn1::s1ap::erab_item_s>          not_admitted_bearers;
   } last_ho_req_ack;
+  uint16_t last_released_rnti = 0;
+
+  bool user_release(uint16_t rnti, asn1::s1ap::cause_radio_network_e cause_radio) override
+  {
+    last_released_rnti = rnti;
+    return true;
+  }
 
   bool send_ho_required(uint16_t                     rnti,
                         uint32_t                     target_eci,
@@ -111,8 +118,9 @@ public:
     srsran::unique_byte_buffer_t sdu;
   } last_sdu;
   struct lcid_cfg_t {
-    bool                         enable_integrity  = false;
-    bool                         enable_encryption = false;
+    srsran::srsran_direction_t   integrity_direction = srsran::DIRECTION_NONE;
+    bool                         rx_integrity_report = false;
+    bool                         enable_encryption   = false;
     srsran::pdcp_lte_state_t     state{};
     srsran::as_security_config_t sec_cfg{};
   };
@@ -129,7 +137,18 @@ public:
     bearers[rnti][lcid].state = state;
     return true;
   }
-  void enable_integrity(uint16_t rnti, uint32_t lcid) override { bearers[rnti][lcid].enable_integrity = true; }
+  void enable_integrity(uint16_t rnti, uint32_t lcid) override
+  {
+    bearers[rnti][lcid].integrity_direction = srsran::DIRECTION_TXRX;
+  }
+  void enable_integrity(uint16_t rnti, uint32_t lcid, srsran::srsran_direction_t direction) override
+  {
+    bearers[rnti][lcid].integrity_direction = direction;
+  }
+  void enable_rx_integrity_report(uint16_t rnti, uint32_t lcid) override
+  {
+    bearers[rnti][lcid].rx_integrity_report = true;
+  }
   void enable_encryption(uint16_t rnti, uint32_t lcid) override { bearers[rnti][lcid].enable_encryption = true; }
   void config_security(uint16_t rnti, uint32_t lcid, const srsran::as_security_config_t& sec_cfg_) override
   {

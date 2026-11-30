@@ -39,6 +39,7 @@ public:
   void enable_integrity(uint32_t lcid, srsran_direction_t direction) override;
   void enable_encryption(uint32_t lcid, srsran_direction_t direction) override;
   void enable_security_timed(uint32_t lcid, srsran_direction_t direction, uint32_t sn);
+  void enable_rx_integrity_report(uint32_t lcid);
   bool get_bearer_state(uint32_t lcid, srsran::pdcp_lte_state_t* state);
   bool set_bearer_state(uint32_t lcid, const srsran::pdcp_lte_state_t& state);
   void send_status_report() override;

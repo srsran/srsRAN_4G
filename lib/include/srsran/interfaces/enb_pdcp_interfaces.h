@@ -31,6 +31,8 @@ public:
   virtual void del_bearer(uint16_t rnti, uint32_t lcid)                                                    = 0;
   virtual void config_security(uint16_t rnti, uint32_t lcid, const srsran::as_security_config_t& sec_cfg)  = 0;
   virtual void enable_integrity(uint16_t rnti, uint32_t lcid)                                              = 0;
+  virtual void enable_integrity(uint16_t rnti, uint32_t lcid, srsran::srsran_direction_t direction)        = 0;
+  virtual void enable_rx_integrity_report(uint16_t rnti, uint32_t lcid)                                    = 0;
   virtual void enable_encryption(uint16_t rnti, uint32_t lcid)                                             = 0;
   virtual void send_status_report(uint16_t rnti)                                                           = 0;
   virtual void send_status_report(uint16_t rnti, uint32_t lcid)                                            = 0;
