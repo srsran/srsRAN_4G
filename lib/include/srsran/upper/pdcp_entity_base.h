@@ -83,6 +83,18 @@ public:
     logger.debug("Enabled encryption. LCID=%d, encryption=%s", lcid, srsran_direction_text[integrity_direction]);
   }
 
+  // For LTE SRBs, verify the MAC-I of received PDUs while the RX integrity check is off. Put the result in the PDU
+  // metadata and deliver the PDU also when the check fails.
+  void enable_rx_integrity_report()
+  {
+    if (!is_srb() || cfg.rat != srsran_rat_t::lte) {
+      logger.error("RX integrity report is only supported for LTE SRBs. LCID=%d", lcid);
+      return;
+    }
+    rx_integrity_report = true;
+    logger.debug("Enabled RX integrity report. LCID=%d", lcid);
+  }
+
   void enable_security_timed(srsran_direction_t direction, uint32_t sn)
   {
     switch (direction) {
@@ -134,6 +146,7 @@ protected:
   uint32_t           lcid                 = 0;
   srsran_direction_t integrity_direction  = DIRECTION_NONE;
   srsran_direction_t encryption_direction = DIRECTION_NONE;
+  bool               rx_integrity_report  = false;
 
   int32_t enable_security_tx_sn = -1; // TX SN at which security will be enabled
   int32_t enable_security_rx_sn = -1; // RX SN at which security will be enabled

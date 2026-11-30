@@ -82,7 +82,8 @@ public:
 #endif
 
   struct buffer_metadata_t {
-    uint32_t            pdcp_sn = 0;
+    uint32_t            pdcp_sn            = 0;
+    bool                integrity_verified = false; // True if PDCP verified the MAC-I of the received PDU
     buffer_latency_calc tp;
   } md;
 
