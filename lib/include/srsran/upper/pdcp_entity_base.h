@@ -60,9 +60,9 @@ public:
   void enable_integrity(srsran_direction_t direction = DIRECTION_TXRX)
   {
     // if either DL or UL is already enabled, both are enabled
-    if (integrity_direction == DIRECTION_TX && direction == DIRECTION_RX) {
-      integrity_direction = DIRECTION_TXRX;
-    } else if (integrity_direction == DIRECTION_RX && direction == DIRECTION_TX) {
+    if ((integrity_direction == DIRECTION_TX && direction == DIRECTION_RX) ||
+        (integrity_direction == DIRECTION_RX && direction == DIRECTION_TX) ||
+        (integrity_direction == DIRECTION_TXRX && direction != DIRECTION_NONE)) {
       integrity_direction = DIRECTION_TXRX;
     } else {
       integrity_direction = direction;
@@ -73,9 +73,9 @@ public:
   void enable_encryption(srsran_direction_t direction = DIRECTION_TXRX)
   {
     // if either DL or UL is already enabled, both are enabled
-    if (encryption_direction == DIRECTION_TX && direction == DIRECTION_RX) {
-      encryption_direction = DIRECTION_TXRX;
-    } else if (encryption_direction == DIRECTION_RX && direction == DIRECTION_TX) {
+    if ((encryption_direction == DIRECTION_TX && direction == DIRECTION_RX) ||
+        (encryption_direction == DIRECTION_RX && direction == DIRECTION_TX) ||
+        (encryption_direction == DIRECTION_TXRX && direction != DIRECTION_NONE)) {
       encryption_direction = DIRECTION_TXRX;
     } else {
       encryption_direction = direction;

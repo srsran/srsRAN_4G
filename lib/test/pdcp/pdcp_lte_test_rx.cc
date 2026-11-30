@@ -165,6 +165,47 @@ int test_rx_control_pdu(srslog::basic_logger& logger)
   return SRSRAN_SUCCESS;
 }
 
+/*
+ * RX Test: SRB entity with integrity and encryption in both directions.
+ * Enabling only the TX direction keeps the RX integrity check and the RX deciphering.
+ */
+int test_rx_security_stays_enabled(srslog::basic_logger& logger)
+{
+  srsran::unique_byte_buffer_t tst_sdu1 = srsran::make_byte_buffer();
+  tst_sdu1->append_bytes(sdu1, sizeof(sdu1));
+
+  std::vector<pdcp_test_event_t> pdus =
+      gen_expected_pdus_vector(tst_sdu1, {0, 1}, srsran::PDCP_SN_LEN_5, srsran::PDCP_RB_IS_SRB, sec_cfg, logger);
+  // Corrupt the MAC-I of the second PDU.
+  pdus[1].pkt->msg[pdus[1].pkt->N_bytes - 1] ^= 0xff;
+
+  srsran::pdcp_config_t    cfg_rx = {1,
+                                     srsran::PDCP_RB_IS_SRB,
+                                     srsran::SECURITY_DIRECTION_DOWNLINK,
+                                     srsran::SECURITY_DIRECTION_UPLINK,
+                                     srsran::PDCP_SN_LEN_5,
+                                     srsran::pdcp_t_reordering_t::ms500,
+                                     srsran::pdcp_discard_timer_t::infinity,
+                                     false,
+                                     srsran::srsran_rat_t::lte};
+  pdcp_lte_test_helper     pdcp_hlp_rx(cfg_rx, sec_cfg, logger);
+  srsran::pdcp_entity_lte* pdcp_rx = &pdcp_hlp_rx.pdcp;
+  rrc_dummy*               rrc_rx  = &pdcp_hlp_rx.rrc;
+  pdcp_rx->enable_integrity(srsran::DIRECTION_TX);
+  pdcp_rx->enable_encryption(srsran::DIRECTION_TX);
+
+  // The entity deciphers the PDU with a valid MAC-I and delivers it.
+  pdcp_rx->write_pdu(std::move(pdus[0].pkt));
+  TESTASSERT(rrc_rx->rx_count == 1);
+  TESTASSERT(compare_two_packets(tst_sdu1, rrc_rx->last_pdu) == 0);
+
+  // The entity drops the PDU with an invalid MAC-I.
+  pdcp_rx->write_pdu(std::move(pdus[1].pkt));
+  TESTASSERT(rrc_rx->rx_count == 1);
+
+  return SRSRAN_SUCCESS;
+}
+
 // Setup all tests
 int run_all_tests()
 {
@@ -175,6 +216,7 @@ int run_all_tests()
 
   TESTASSERT(test_rx_all(logger) == 0);
   TESTASSERT(test_rx_control_pdu(logger) == 0);
+  TESTASSERT(test_rx_security_stays_enabled(logger) == 0);
 
   return 0;
 }
