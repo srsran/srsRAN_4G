@@ -44,6 +44,8 @@ public:
   void del_bearer(uint16_t rnti, uint32_t lcid) override;
   void config_security(uint16_t rnti, uint32_t lcid, const srsran::as_security_config_t& cfg_sec) override;
   void enable_integrity(uint16_t rnti, uint32_t lcid) override;
+  void enable_integrity(uint16_t rnti, uint32_t lcid, srsran::srsran_direction_t direction) override;
+  void enable_rx_integrity_report(uint16_t rnti, uint32_t lcid) override;
   void enable_encryption(uint16_t rnti, uint32_t lcid) override;
   bool get_bearer_state(uint16_t rnti, uint32_t lcid, srsran::pdcp_lte_state_t* state) override;
   bool set_bearer_state(uint16_t rnti, uint32_t lcid, const srsran::pdcp_lte_state_t& state) override;

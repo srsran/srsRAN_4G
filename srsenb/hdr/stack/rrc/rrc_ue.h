@@ -98,7 +98,7 @@ public:
   void handle_rrc_con_reest_req(asn1::rrc::rrc_conn_reest_request_s* msg);
   void handle_rrc_con_reest_complete(asn1::rrc::rrc_conn_reest_complete_s* msg, srsran::unique_byte_buffer_t pdu);
   void handle_rrc_reconf_complete(asn1::rrc::rrc_conn_recfg_complete_s* msg, srsran::unique_byte_buffer_t pdu);
-  void handle_security_mode_complete(asn1::rrc::security_mode_complete_s* msg);
+  int  handle_security_mode_complete(asn1::rrc::security_mode_complete_s* msg);
   void handle_security_mode_failure(asn1::rrc::security_mode_fail_s* msg);
   int  handle_ue_cap_info(asn1::rrc::ue_cap_info_s* msg);
   void handle_ue_init_ctxt_setup_req(const asn1::s1ap::init_context_setup_request_s& msg);
@@ -183,6 +183,8 @@ private:
   bool                                         rlf_info_pending     = false;
   bool ho_notify_pending = false; // Flag that indicates whether an HO notification needs to be sent to the core
                                   // (reestablishment to target cell case)
+
+  bool security_mode_pending = false;
 
   asn1::s1ap::ue_aggregate_maximum_bitrate_s bitrates;
   bool                                       eutra_capabilities_unpacked = false;

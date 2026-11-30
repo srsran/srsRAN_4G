@@ -103,6 +103,16 @@ void pdcp::enable_integrity(uint16_t rnti, uint32_t lcid)
   users[rnti].pdcp->enable_integrity(lcid, srsran::DIRECTION_TXRX);
 }
 
+void pdcp::enable_integrity(uint16_t rnti, uint32_t lcid, srsran::srsran_direction_t direction)
+{
+  users[rnti].pdcp->enable_integrity(lcid, direction);
+}
+
+void pdcp::enable_rx_integrity_report(uint16_t rnti, uint32_t lcid)
+{
+  users[rnti].pdcp->enable_rx_integrity_report(lcid);
+}
+
 void pdcp::enable_encryption(uint16_t rnti, uint32_t lcid)
 {
   users[rnti].pdcp->enable_encryption(lcid, srsran::DIRECTION_TXRX);
