@@ -326,6 +326,7 @@ void pdcp_entity_lte::handle_srb_pdu(srsran::unique_byte_buffer_t pdu)
   extract_mac(pdu, mac);
 
   // Perfrom integrity checks
+  pdu->md.integrity_verified = false;
   if (integrity_direction == DIRECTION_RX || integrity_direction == DIRECTION_TXRX) {
     if (not integrity_verify(pdu->msg, pdu->N_bytes, count, mac)) {
       logger.error(pdu->msg, pdu->N_bytes, "%s Dropping PDU", rb_name.c_str());
@@ -333,7 +334,13 @@ void pdcp_entity_lte::handle_srb_pdu(srsran::unique_byte_buffer_t pdu)
       return; // Discard
     } else {
       logger.debug(pdu->msg, pdu->N_bytes, "%s: Integrity verification successful", rb_name.c_str());
+      pdu->md.integrity_verified = true;
     }
+  } else if (rx_integrity_report) {
+    pdu->md.integrity_verified = integrity_verify(pdu->msg, pdu->N_bytes, count, mac);
+    logger.debug("%s: Integrity verification %s. Deliver PDU",
+                 rb_name.c_str(),
+                 pdu->md.integrity_verified ? "successful" : "failed");
   }
 
   // Discard header

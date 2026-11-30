@@ -206,6 +206,57 @@ int test_rx_security_stays_enabled(srslog::basic_logger& logger)
   return SRSRAN_SUCCESS;
 }
 
+/*
+ * RX Test: SRB entity in RX integrity report mode, with integrity in the TX direction only.
+ * The entity delivers every PDU and marks a valid MAC-I in the PDU metadata.
+ */
+int test_rx_integrity_report(srslog::basic_logger& logger)
+{
+  srsran::unique_byte_buffer_t tst_sdu1 = srsran::make_byte_buffer();
+  tst_sdu1->append_bytes(sdu1, sizeof(sdu1));
+
+  // The UE sends the PDUs with integrity protection and without ciphering.
+  srsran::as_security_config_t sec_cfg_no_cipher = sec_cfg;
+  sec_cfg_no_cipher.cipher_algo                  = srsran::CIPHERING_ALGORITHM_ID_EEA0;
+  std::vector<pdcp_test_event_t> pdus            = gen_expected_pdus_vector(
+      tst_sdu1, {0, 1}, srsran::PDCP_SN_LEN_5, srsran::PDCP_RB_IS_SRB, sec_cfg_no_cipher, logger);
+  // Corrupt the MAC-I of the second PDU.
+  pdus[1].pkt->msg[pdus[1].pkt->N_bytes - 1] ^= 0xff;
+
+  srsran::pdcp_config_t   cfg_rx = {1,
+                                    srsran::PDCP_RB_IS_SRB,
+                                    srsran::SECURITY_DIRECTION_DOWNLINK,
+                                    srsran::SECURITY_DIRECTION_UPLINK,
+                                    srsran::PDCP_SN_LEN_5,
+                                    srsran::pdcp_t_reordering_t::ms500,
+                                    srsran::pdcp_discard_timer_t::infinity,
+                                    false,
+                                    srsran::srsran_rat_t::lte};
+  rlc_dummy               rlc(logger);
+  rrc_dummy               rrc(logger);
+  gw_dummy                gw(logger);
+  srsue::stack_test_dummy stack;
+  srsran::pdcp_entity_lte pdcp_rx(&rlc, &rrc, &gw, &stack.task_sched, logger, 0);
+  pdcp_rx.configure(cfg_rx);
+  pdcp_rx.config_security(sec_cfg_no_cipher);
+  pdcp_rx.enable_integrity(srsran::DIRECTION_TX);
+  pdcp_rx.enable_rx_integrity_report();
+
+  // The entity delivers the PDU with a valid MAC-I and marks it as verified.
+  pdcp_rx.write_pdu(std::move(pdus[0].pkt));
+  TESTASSERT(rrc.rx_count == 1);
+  TESTASSERT(rrc.last_pdu->md.integrity_verified);
+  TESTASSERT(compare_two_packets(tst_sdu1, rrc.last_pdu) == 0);
+
+  // The entity delivers the PDU with an invalid MAC-I and marks it as not verified.
+  pdcp_rx.write_pdu(std::move(pdus[1].pkt));
+  TESTASSERT(rrc.rx_count == 2);
+  TESTASSERT(not rrc.last_pdu->md.integrity_verified);
+  TESTASSERT(compare_two_packets(tst_sdu1, rrc.last_pdu) == 0);
+
+  return SRSRAN_SUCCESS;
+}
+
 // Setup all tests
 int run_all_tests()
 {
@@ -217,6 +268,7 @@ int run_all_tests()
   TESTASSERT(test_rx_all(logger) == 0);
   TESTASSERT(test_rx_control_pdu(logger) == 0);
   TESTASSERT(test_rx_security_stays_enabled(logger) == 0);
+  TESTASSERT(test_rx_integrity_report(logger) == 0);
 
   return 0;
 }
