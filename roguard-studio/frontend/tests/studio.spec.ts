@@ -48,8 +48,9 @@ test("editor controls, persistence, real runtime and evidence export", async ({
     page.getByText("Engine connected", { exact: true }),
   ).toBeVisible();
   // Project load chooses the first saved project; reopen this one if necessary.
+  await page.locator(".project-switcher>button").click();
   await page
-    .getByRole("button", { name: "Configuration Files", exact: true })
+    .getByRole("button", { name: "Open saved project", exact: true })
     .click();
   const project = page
     .locator(".saved-project")

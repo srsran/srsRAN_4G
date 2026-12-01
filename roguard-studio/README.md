@@ -58,7 +58,7 @@ Read the [Frontend User Guide and Integration Tutorial](docs/FRONTEND_TUTORIAL.m
 6. Save and validate, then Start simulation. Readiness and attachment require actual native evidence. Use Simulation Runtime, Native Measurements, Logs & Diagnostics and ZeroMQ / RF Transport for inspection.
 7. Switch Designed / Applied / Observed topology layers. The UE serving-cell display matches native attached PCI/EARFCN to a unique applied cell; ECI is not independently measured and ambiguous matches stay unresolved.
 8. Edit a supported parameter, save, and restart the full dependency chain. Saving alone leaves the applied configuration and observed serving cell unchanged.
-9. Radio Environment shows design coordinates and separately labeled observations. Mobility Experiments saves planned endpoints/speed/timeline; positions do not drive RF samples or invent measurements.
+9. Radio Environment shows design coordinates and separately labeled observations. Use **Mobility plans** there to save planned endpoints, speed and duration for a UE.
 10. Capture and export an experiment; stop the network when finished. Roguard's authenticated integration continues exporting real evidence automatically when configured.
 
 Old projects remain readable: legacy security-labeled process kinds migrate to neutral eNodeBs and flat cell settings become owned cells on read. Original saved records and run evidence are retained. Explicitly removing all cells does not silently create a replacement. Existing scenario/analyst APIs remain compatibility interfaces, while security interpretation belongs to Roguard.

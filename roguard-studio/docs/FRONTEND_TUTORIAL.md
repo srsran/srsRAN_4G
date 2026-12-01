@@ -25,8 +25,8 @@ Saving a supported PCI change while running retains the old native observation a
 - **Designed** topology: editable process ownership and configured relationships.
 - **Applied** topology: configuration captured for the real run; current process states come from the owned supervisor. Cells share their eNodeB PID.
 - **Observed** topology: native attached UE PCI/EARFCN and provenance. A unique applied-cell match supplies the serving-cell label; ECI is not independently measured, and ambiguous or detached associations stay unresolved.
-- **Component Inventory**: designed processes and their owned configured cells, separately from runtime state.
-- **Cell Configuration**: opens the builder with the first owned cell selected, then lets you select any other child.
+- In **Network Builder**, select an eNodeB or one of its owned cells to inspect or edit its configuration.
+- In **Simulation Runtime**, inspect the current process state and topology compatibility.
 - **ZeroMQ / RF Transport**: choose an eNodeB RF interface, review/edit designed ports, and inspect actual isolated runtime sockets separately. Adding transport edges is not I/Q summation.
 - **Native Measurements**: actual CSV measurements and original units; missing values stay unavailable.
 - **Logs & Diagnostics**: actual native and supervisor output with run provenance.
@@ -35,12 +35,12 @@ Saving a supported PCI change while running retains the old native observation a
 
 **Radio Environment** is a 2D design-coordinate view. It displays eNodeBs, configured cells, UE placement and configured I/Q transport, plus a separate native serving-cell evidence panel. Positions are not a calibrated geographical map; no coverage heatmap or distance-derived RSRP is manufactured.
 
-**Mobility Experiments** saves UE start/end points, planned speed and duration. A dashed planned path is labeled as having no RF effect. These are design controls only: no timeline changes samples or triggers handover without a future executable attenuation/channel adapter.
+Select **Mobility plans** in **Radio Environment** to save UE start/end points, planned speed and duration. The dashed path represents the saved plan. Changing the plan affects only the design.
 
 ## Save experiments and integrate
 
 **Capture experiment** saves the designed topology, applied run if available, native measurements, configuration and logs. Ground truth is explicitly analyst-supplied metadata. Export ZIP/JSON/CSV from **Experiment Manager**. Restore creates a stopped project with fresh component and cell identities; it preserves the original snapshot.
 
-**Configuration Files** reopens saved projects and exports topology JSON. The owned-cell domain is `srsran.studio.topology.v2`; old unversioned flat projects convert on read. Old annotations remain non-executable. See **Capability Matrix** for the A–E support distinction and [the native audit](NATIVE_AUDIT.md) for source evidence.
+Choose **Open saved project** from the project menu to reopen saved projects or export topology JSON. The owned-cell domain is `srsran.studio.topology.v2`. Studio converts old unversioned flat projects when it reads them. Old annotations are metadata. Open **Settings** → **Capability matrix** for the A–E support classes. For source evidence, see [the native audit](NATIVE_AUDIT.md).
 
 Roguard integration remains read-only and authenticated. The existing token configuration and `/integration/v1/` snapshot, replay, SSE and schema routes remain in use. Read [the integration contract notes](ROGUARD_INTEGRATION.md) and [current verification](WORKBENCH_VALIDATION.md) before interpreting feature status.

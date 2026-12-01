@@ -21,12 +21,10 @@ import {
   Columns2,
   Cpu,
   Download,
-  FileJson,
   FlaskConical,
   FolderOpen,
   Gauge,
   HardDrive,
-  LayoutDashboard,
   ListChecks,
   Loader2,
   Logs,
@@ -36,7 +34,6 @@ import {
   PanelBottom,
   Play,
   Plus,
-  RadioTower,
   Redo2,
   Save,
   Settings,
@@ -67,19 +64,14 @@ import { Inspector } from "./inspector";
 import { WorkspacePage } from "./pages";
 import { RoguardConnection } from "./roguard-connection";
 const NAV = [
-  { label: "Capability Matrix", Icon: LayoutDashboard },
   { label: "Network Builder", Icon: Network },
   { label: "Network Templates", Icon: FolderOpen },
-  { label: "Component Inventory", Icon: RadioTower },
-  { label: "Simulation Runtime", Icon: Gauge },
-  { label: "Cell Configuration", Icon: RadioTower },
   { label: "Radio Environment", Icon: Network },
-  { label: "Mobility Experiments", Icon: FlaskConical },
+  { label: "Simulation Runtime", Icon: Gauge, divider: true },
   { label: "ZeroMQ / RF Transport", Icon: Cable },
   { label: "Native Measurements", Icon: Activity },
   { label: "Logs & Diagnostics", Icon: Logs },
   { label: "Experiment Manager", Icon: FolderOpen },
-  { label: "Configuration Files", Icon: FileJson },
   { label: "Settings", Icon: Settings },
 ];
 const queryClient = new QueryClient({
@@ -342,10 +334,7 @@ function StudioWorkspace() {
         void save()
           .then(() => notify("Project saved."))
           .catch(() => {});
-      } else if (
-        ["Network Builder", "Cell Configuration"].includes(page) &&
-        layer === "Designed"
-      ) {
+      } else if (page === "Network Builder" && layer === "Designed") {
         if (mod && e.key.toLowerCase() === "z") {
           e.preventDefault();
           e.shiftKey ? s.redo() : s.undo();
@@ -446,28 +435,20 @@ function StudioWorkspace() {
             <i />
           </span>
           {sidebar && (
-            <div>
-              <strong>
-                srsRAN<span>STUDIO</span>
-              </strong>
-              <small>LTE SIMULATION PLATFORM</small>
-            </div>
+            <strong>
+              srsRAN<span>STUDIO</span>
+            </strong>
           )}
         </a>
-        <div className="nav-section-label">WORKSPACE</div>
-        <nav>
-          {NAV.map(({ label, Icon }, i) => (
+        <nav id="workspace-nav" aria-label="Workspace">
+          {NAV.map(({ label, Icon, divider }) => (
             <button
               key={label}
               title={label}
-              className={`${page === label ? "active" : ""} ${i === 8 ? "nav-divider" : ""}`}
-              onClick={() => {
-                if (label === "Cell Configuration") {
-                  const cell = topology.nodes.flatMap((n) => n.cells ?? [])[0];
-                  if (cell) useStudio.getState().setSelected([cell.id]);
-                }
-                setPage(label);
-              }}
+              aria-label={label}
+              aria-current={page === label ? "page" : undefined}
+              className={`${page === label ? "active" : ""} ${divider ? "nav-divider" : ""}`}
+              onClick={() => setPage(label)}
             >
               <Icon size={17} strokeWidth={1.6} />
               {sidebar && <span>{label}</span>}
@@ -478,44 +459,21 @@ function StudioWorkspace() {
           ))}
         </nav>
         <div className="nav-bottom">
-          {sidebar && (
-            <div className="lab-card">
-              <span>
-                <ShieldCheck size={14} /> ISOLATED LABORATORY
-              </span>
-              <p>
-                Synthetic subscribers
-                <br />
-                ZeroMQ virtual radio
-              </p>
-              <div>
-                <i className={`state-dot ${system.isSuccess ? "green" : ""}`} />
-                {system.isSuccess
-                  ? "Local engine available"
-                  : "Engine disconnected"}
-              </div>
-            </div>
-          )}
           <button
             className="collapse-button"
             onClick={() => setSidebar(!sidebar)}
+            aria-controls="workspace-nav"
+            aria-expanded={sidebar}
+            aria-label={sidebar ? "Collapse sidebar" : "Expand sidebar"}
             title={sidebar ? "Collapse sidebar" : "Expand sidebar"}
           >
             {sidebar ? (
               <ArrowLeftToLine size={16} />
             ) : (
               <ArrowRightFromLine size={16} />
-            )}{" "}
-            {sidebar && <span>Collapse workspace</span>}
-          </button>
-          <div className="workspace-user">
-            <div>RG</div>
-            {sidebar && (
-              <span>
-                LTE research<small>Local workspace</small>
-              </span>
             )}
-          </div>
+            {sidebar && <span>Collapse sidebar</span>}
+          </button>
         </div>
       </aside>
       <main className="main-shell">
@@ -636,7 +594,7 @@ function StudioWorkspace() {
         <div className="workspace-heading">
           <div>
             <div className="heading-icon">
-              {["Network Builder", "Cell Configuration"].includes(page) ? (
+              {page === "Network Builder" ? (
                 <Network size={20} />
               ) : (
                 <Activity size={20} />
@@ -645,7 +603,7 @@ function StudioWorkspace() {
             <div>
               <h1>{page}</h1>
               <p>
-                {["Network Builder", "Cell Configuration"].includes(page)
+                {page === "Network Builder"
                   ? "Design, connect and operate your LTE laboratory"
                   : "srsRAN Studio · local LTE workbench"}
               </p>
@@ -676,7 +634,7 @@ function StudioWorkspace() {
         </div>
         <div className="workspace-tabbar">
           <div className="workspace-layer-tabs">
-            {["Network Builder", "Cell Configuration"].includes(page) ? (
+            {page === "Network Builder" ? (
               ["Designed", "Applied", "Observed"].map((l) => (
                 <button
                   key={l}
@@ -741,7 +699,7 @@ function StudioWorkspace() {
           </div>
         )}
         <div className="workspace-main">
-          {["Network Builder", "Cell Configuration"].includes(page) ? (
+          {page === "Network Builder" ? (
             <>
               <TopologyCanvas
                 status={status.isError ? undefined : status.data}

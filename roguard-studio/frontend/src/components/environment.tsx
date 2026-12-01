@@ -15,17 +15,7 @@ export function CapabilityMatrix() {
       .catch((e) => setError(String(e)));
   }, []);
   return (
-    <div className="page-content">
-      <div className="page-title">
-        <div>
-          <span>NATIVE AUDIT / EXECUTION BOUNDARY</span>
-          <h1>Capability matrix</h1>
-          <p>
-            Native parser support, integrated execution and design visualization
-            are tracked separately.
-          </p>
-        </div>
-      </div>
+    <>
       {error && <p role="alert">{error}</p>}
       <table>
         <thead>
@@ -45,29 +35,18 @@ export function CapabilityMatrix() {
           ))}
         </tbody>
       </table>
-      <section className="surface">
-        <h3>Current execution adapter</h3>
-        <p className="help-text">
-          Execution support is assessed centrally for the current design. The registry distinguishes invalid, unsupported, missing-prerequisite, code-supported and exact native-verified profiles. Positions and planned paths never drive radio propagation.
-        </p>
-        <p className="help-text">
-          A: native and integrated · B: native, integration pending · C:
-          requires I/Q/channel processing · D: unavailable through current
-          engine adapter · E: visualization only.
-        </p>
-      </section>
-    </div>
+      <p className="help-text">
+        A — Native and integrated · B — Native, integration pending · C —
+        Requires I/Q or channel processing · D — Unavailable through the current
+        engine adapter · E — Visualization only.
+      </p>
+    </>
   );
 }
 
-export function Environment({
-  status,
-  mobility = false,
-}: {
-  status?: Status;
-  mobility?: boolean;
-}) {
+export function Environment({ status }: { status?: Status }) {
   const { topology, edit } = useStudio();
+  const [mobility, setMobility] = useState(false);
   const radios = topology.nodes.filter((n) => ["enb", "ue"].includes(n.kind));
   const ues = radios.filter((n) => n.kind === "ue");
   const [selected, setSelected] = useState("");
@@ -112,6 +91,9 @@ export function Environment({
             propagation model.
           </p>
         </div>
+        <Button aria-pressed={mobility} onClick={() => setMobility(!mobility)}>
+          Mobility plans
+        </Button>
       </div>
       <div className="config-notice">
         {mobility

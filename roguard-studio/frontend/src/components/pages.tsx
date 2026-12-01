@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ChevronRight,
   Cable,
   Download,
   FileJson,
@@ -29,7 +28,6 @@ import {
 import {
   api,
   downloadJSON,
-  labels,
   useStudio,
   type Kind,
   type Metric,
@@ -38,7 +36,6 @@ import {
   type System,
   type Validation,
 } from "@/lib/studio";
-import { nodeIcons } from "./topology";
 import { Button } from "./ui/button";
 import { Telemetry } from "./telemetry";
 import { CompatibilityPanel, NetworkTemplates, IndependentUes, MatrixTransport } from "./network-tools";
@@ -144,7 +141,7 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
   const events = useQuery({
     queryKey: ["events"],
     queryFn: () => api<Event[]>("/events"),
-    enabled: ["Logs & Diagnostics", "Capability Matrix"].includes(page),
+    enabled: page === "Logs & Diagnostics",
     refetchInterval: 3000,
   });
   const zmq = useQuery({
@@ -179,35 +176,6 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
       }>(`/topologies/${topology.id}/plan`),
     enabled: ["Simulation Runtime", "ZeroMQ / RF Transport"].includes(page),
     retry: false,
-  });
-  const changes = useQuery({
-    queryKey: ["topology-events"],
-    queryFn: () =>
-      api<
-        {
-          id: string;
-          topology_id: string;
-          timestamp: string;
-          classification: string;
-          observed: { parameters: Record<string, number>; source: string };
-          analyst_decision: string | null;
-        }[]
-      >("/topology-events"),
-    enabled: page === "Capability Matrix",
-    refetchInterval: 4000,
-  });
-  const baselines = useQuery({
-    queryKey: ["baselines"],
-    queryFn: () =>
-      api<
-        {
-          topology_id: string;
-          parameters: Record<string, number>;
-          source: string;
-        }[]
-      >("/baselines"),
-    enabled: page === "Capability Matrix",
-    refetchInterval: 4000,
   });
   const savedTopologies = useQuery({
     queryKey: ["topologies"],
@@ -245,78 +213,8 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
   }
   const mutation = (path:string,body?:unknown) => p.act(path,body).then(()=>queryClient.invalidateQueries());
   if (page === "Network Templates") return <NetworkTemplates go={p.go}/>;
-  if (page === "Capability Matrix") return <div className="page-content"><CompatibilityPanel/><CapabilityMatrix /></div>;
-  if (page === "Radio Environment" || page === "Mobility Experiments")
-    return (
-      <Environment
-        status={p.status}
-        mobility={page === "Mobility Experiments"}
-      />
-    );
+  if (page === "Radio Environment") return <Environment status={p.status} />;
   if (page === "Native Measurements") return <Telemetry metrics={p.metrics} />;
-  if (page === "Component Inventory")
-    return (
-      <div className="page-content">
-        <PageTitle
-          eyebrow="TOPOLOGY INVENTORY"
-          title="Network components"
-          description="Designed components and actual process state, shown independently."
-        />
-        <div className="inventory-grid">
-          {topology.nodes.map((n) => {
-            const Icon = nodeIcons[n.kind];
-            const applied = p.status?.run?.topology.nodes.some(
-              (a) => a.id === n.id,
-            );
-            return (
-              <button
-                className="inventory-card"
-                key={n.id}
-                onClick={() => {
-                  setSelected([n.id]);
-                  p.go("Network Builder");
-                }}
-              >
-                <Icon size={26} />
-                <h3>{n.name}</h3>
-                <p>{labels[n.kind]}</p>
-                {n.cells?.map((c) => (
-                  <span className="owned-cell" key={c.id}>
-                    {c.name} · PCI {c.config.pci} · {c.config.dl_earfcn}{" "}
-                    (configured)
-                  </span>
-                ))}
-                <span className="badge">
-                  {applied
-                    ? ((
-                        p.status?.node_components?.[n.id] ??
-                        p.status?.components[
-                          ["suspicious", "temporary"].includes(n.kind)
-                            ? "enb"
-                            : n.kind
-                        ]
-                      )?.state ?? "stopped")
-                    : "DESIGNED · NOT APPLIED"}
-                </span>
-                <code>{n.id}</code>
-                <span>
-                  Inspect component <ChevronRight size={13} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {!topology.nodes.length && (
-          <div className="empty-state">
-            <Server size={30} />
-            <h3>Your laboratory is empty</h3>
-            <Button onClick={() => p.go("Network Builder")}>
-              Open the topology editor
-            </Button>
-          </div>
-        )}
-      </div>
-    );
   if (page === "Simulation Runtime")
     return (
       <div className="page-content">
@@ -1145,42 +1043,19 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
             </div>
           ))}
         </section>
-        <section className="surface">
-          <h3>Execution capabilities</h3>
-          <div className="capability-row">
-            <span>One EPC + one eNodeB + one UE</span>
-            <span className="badge cyan-text">REAL ADAPTER</span>
-          </div>
-          <div className="capability-row">
-            <span>Topology metadata / scenario labels</span>
-            <span className="badge success">LIVE</span>
-          </div>
-          <div className="capability-row">
-            <span>Radio / TAC / transport / AWGN changes</span>
-            <span className="badge amber-text">RESTART REQUIRED</span>
-          </div>
-          <div className="capability-row">
-            <span>Two/three co-channel cells / native I/Q broker</span>
-            <span className="badge success">NATIVE ADAPTER</span>
-          </div>
-          <div className="capability-row">
-            <span>Handover / scheduled mobility</span>
-            <span className="badge amber-text">NOT INTEGRATED</span>
-          </div>
-          <div className="capability-row">
-            <span>Pause / arbitrary commands / over-the-air RF</span>
-            <span className="badge">UNSUPPORTED</span>
-          </div>
+        <details className="surface capability-details">
+          <summary>Capability matrix</summary>
+          <CapabilityMatrix />
           <p className="help-text">
             Control API binds to 127.0.0.1. A local session cookie and
             Origin/Host checks protect state changes. User/network/mount
             namespaces isolate LTE interfaces and processes. No host-root helper
             is installed.
           </p>
-        </section>
+        </details>
       </div>
     );
-  return <CapabilityMatrix />;
+  return null;
 }
 
 function CheckRow({

@@ -119,15 +119,18 @@ test("owned cells persist, preview broker files and reject unsupported four-cell
     "Simulation running",
   );
   await page
-    .getByRole("button", { name: "Mobility Experiments", exact: true })
+    .getByRole("button", { name: "Radio Environment", exact: true })
     .click();
+  const mobilityPlans = page.getByRole("button", {
+    name: "Mobility plans",
+    exact: true,
+  });
+  await mobilityPlans.click();
   await expect(page.getByText(/PLANNED ONLY/)).toBeVisible();
   await page.getByLabel("Planned speed · design units/s").fill("4");
   await page.getByRole("button", { name: "Save project", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Project saved");
-  await page
-    .getByRole("button", { name: "Radio Environment", exact: true })
-    .click();
+  await mobilityPlans.click();
   await expect(page.getByLabel("Designed radio environment")).toBeVisible();
   await expect(
     page.getByText("No current resolved serving cell.", { exact: false }),
