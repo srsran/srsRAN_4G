@@ -1,5 +1,5 @@
 "use client";
-import { CapabilityMatrix, Environment } from "./environment";
+import { CapabilityMatrix } from "./capability-matrix";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -19,6 +19,7 @@ import {
   RadioTower,
   RefreshCw,
   Server,
+  Settings,
   Shield,
   ShieldCheck,
   Square,
@@ -213,7 +214,6 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
   }
   const mutation = (path:string,body?:unknown) => p.act(path,body).then(()=>queryClient.invalidateQueries());
   if (page === "Network Templates") return <NetworkTemplates go={p.go}/>;
-  if (page === "Radio Environment") return <Environment status={p.status} />;
   if (page === "Native Measurements") return <Telemetry metrics={p.metrics} />;
   if (page === "Simulation Runtime")
     return (
@@ -229,6 +229,14 @@ export function WorkspacePage({ page, ...p }: Shared & { page: string }) {
             {p.status?.state ?? "ENGINE UNAVAILABLE"}
           </span>
         </PageTitle>
+        <div className="control-actions">
+          <Button variant="ghost" onClick={() => p.go("ZeroMQ / RF Transport")}>
+            <Cable size={14} /> ZeroMQ / RF Transport
+          </Button>
+          <Button variant="ghost" onClick={() => p.go("Settings")}>
+            <Settings size={14} /> Engine settings
+          </Button>
+        </div>
         <CompatibilityPanel/><IndependentUes status={p.status}/>
         {p.status?.run?.rf_plan?.cores?.map(core=><Button key={core.component_id} disabled={p.busy||p.status?.state!=="running"} onClick={()=>void p.act(`/simulations/cores/${core.component_id}/stop`)}>Stop owned core {topology.nodes.find(n=>n.id===core.component_id)?.name??core.component_id}</Button>)}
         <div className="control-actions">

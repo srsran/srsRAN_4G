@@ -2,7 +2,7 @@
 
 Installing on a friend's computer? Start with the [shared fork setup guide](docs/SHARING.md).
 
-A local Next.js workbench and FastAPI control plane for this repository's existing srsRAN 4G build. EPC, eNodeB and UE are native processes; **cells are owned eNodeB configurations**. The direct execution adapter preserves one EPC/eNodeB/cell/UE. The new native FC32 I/Q broker executes two or three co-channel cells across one to three eNodeBs, with one EPC and UE. See [native multi-cell runtime and evidence](docs/MULTICELL_RUNTIME.md). Mobility controls are explicitly planned experiment metadata.
+A local Next.js workbench and FastAPI control plane for this repository's existing srsRAN 4G build. EPC, eNodeB and UE are native processes; **cells are owned eNodeB configurations**. The direct execution adapter preserves one EPC/eNodeB/cell/UE. The new native FC32 I/Q broker executes two or three co-channel cells across one to three eNodeBs, with one EPC and UE. See [native multi-cell runtime and evidence](docs/MULTICELL_RUNTIME.md).
 
 The advanced topology extension adds independent UEs, isolated carrier/core environments, a tested four-cell profile, versioned templates and exact-profile compatibility validation. Start with the [advanced developer guide](docs/ADVANCED_NETWORK_DEVELOPER_GUIDE.md), [capability matrix](docs/NETWORK_CAPABILITY_MATRIX.md) and [implementation report](docs/NETWORK_TOPOLOGY_IMPLEMENTATION_REPORT.md). The original adapter remains available. Open5GS execution is explicitly unavailable pending isolated provisioning and native acceptance; selecting it never substitutes srsEPC.
 
@@ -50,16 +50,15 @@ Read the [Frontend User Guide and Integration Tutorial](docs/FRONTEND_TUTORIAL.m
 
 ## First experiment
 
-1. Open Network Builder. Use the starter design or create an empty project.
+1. Open Network Builder. Use the starter design, create an empty project, or choose **New from template** in the project menu.
 2. Add EPC, LTE eNodeB and UE processes. Each new eNodeB owns a default Cell. Single-chain S1 and reciprocal RF transport relationships are supplied automatically; these are configuration, never attachment evidence.
 3. Expand an eNodeB and select its child Cell. Configure PCI, cell ID, TAC, DL/optional paired UL EARFCN and PRACH root sequence. Bandwidth and ZeroMQ endpoints belong to the eNodeB inspector.
 4. Use **Add Cell** inside the eNodeB to design additional cells. Two or three total co-channel cells can execute with the broker; validate the documented limits first. No floating Cell process or security-labeled process is offered.
 5. Open **Native files** in the inspector and generate a redacted preview, model-to-file trace and differences against the applied run. Previewing never changes a running configuration.
-6. Save and validate, then Start simulation. Readiness and attachment require actual native evidence. Use Simulation Runtime, Native Measurements, Logs & Diagnostics and ZeroMQ / RF Transport for inspection.
+6. Save and validate, then select **Start simulation**. Check readiness in **Simulation Runtime** and measurements in **Native Measurements**. Open **ZeroMQ / RF Transport** from **Simulation Runtime** and use the bottom diagnostics panel for process logs and event history.
 7. Switch Designed / Applied / Observed topology layers. The UE serving-cell display matches native attached PCI/EARFCN to a unique applied cell; ECI is not independently measured and ambiguous matches stay unresolved.
 8. Edit a supported parameter, save, and restart the full dependency chain. Saving alone leaves the applied configuration and observed serving cell unchanged.
-9. Radio Environment shows design coordinates and separately labeled observations. Use **Mobility plans** there to save planned endpoints, speed and duration for a UE.
-10. Capture and export an experiment; stop the network when finished. Roguard's authenticated integration continues exporting real evidence automatically when configured.
+9. Capture and export an experiment, then stop the network. Use **Saved experiments** in the project menu to reopen earlier captures. Roguard's authenticated integration exports evidence automatically when configured.
 
 Old projects remain readable: legacy security-labeled process kinds migrate to neutral eNodeBs and flat cell settings become owned cells on read. Original saved records and run evidence are retained. Explicitly removing all cells does not silently create a replacement. Existing scenario/analyst APIs remain compatibility interfaces, while security interpretation belongs to Roguard.
 

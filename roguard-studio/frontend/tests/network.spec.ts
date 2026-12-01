@@ -13,7 +13,8 @@ for(const scenario of [
   test(`native template: ${scenario.name}`,async({page})=>{
     test.setTimeout(220000);
     await page.goto('/');await expect(page.getByText('Engine connected',{exact:true})).toBeVisible();
-    await page.getByRole('button',{name:'Network Templates',exact:true}).click();
+    await page.locator('.project-switcher>button').click();
+    await page.getByRole('button',{name:'New from template',exact:true}).click();
     await page.getByRole('button',{name:`Preview ${scenario.name}`,exact:true}).click();
     await expect(page.getByLabel('Template preview')).toContainText('Executable — native verified');
     await page.getByRole('button',{name:'Create editable project',exact:true}).click();
@@ -35,8 +36,8 @@ for(const scenario of [
     await expect(page.getByLabel('UE measurement source').locator('option')).toHaveCount(scenario.ues,{timeout:15000});
     if(scenario.ues>1)await page.getByLabel('UE measurement source').selectOption(ues[1].component_id);
     await expect(page.locator('.stat-card').first().locator('strong')).not.toHaveText('—dBm');
+    await page.getByRole('button',{name:'Simulation Runtime',exact:true}).click();
     if(scenario.name==='Two independently isolated cores'){
-      await page.getByRole('button',{name:'Simulation Runtime',exact:true}).click();
       const cores=status.run.rf_plan.cores;
       await page.getByRole('button',{name:'Stop owned core Core 2',exact:true}).click();
       await expect.poll(async()=>{

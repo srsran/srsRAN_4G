@@ -21,7 +21,7 @@ A means native functionality integrated with Studio; B means native functionalit
 | S1 handover using a capable third-party EPC | B/C | Native eNodeB support; official external-core example | No external core installed or integrated by this change |
 | Carrier aggregation | B | Native two-carrier example exists | Not integrated; not a substitute for co-channel multi-cell selection |
 | I/Q summation, UL fan-out, per-path attenuation | A | Studio C++/libzmq FC32 broker | Actual sample routing and static reciprocal attenuation verified; no GNU Radio dependency |
-| 2D positions and mobility plans | E | No link between coordinates and radio | Saved UE path endpoints/speed/timeline; explicitly planned only; no fabricated RSRP or handover |
+| 2D positions and mobility plans | E | No link between coordinates and radio | Canvas positions and legacy mobility plans are stored as design metadata |
 | Coverage heatmaps / calibrated distance propagation | C/E | No integrated adapter/calibration | Not generated |
 | Hot radio edits / pause/resume | D | No supported Studio execution interface | Full dependency-chain restart required |
 | Designed / applied / observed separation | A | Native run snapshot and metrics | Saving and preview never rewrite live run files; unresolved serving identities stay unknown |

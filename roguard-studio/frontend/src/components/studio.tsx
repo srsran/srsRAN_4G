@@ -10,10 +10,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
-  ArrowLeftToLine,
-  ArrowRightFromLine,
   Bell,
-  Cable,
   Check,
   ChevronDown,
   ChevronRight,
@@ -36,7 +33,6 @@ import {
   Plus,
   Redo2,
   Save,
-  Settings,
   Settings2,
   Shield,
   ShieldCheck,
@@ -65,14 +61,8 @@ import { WorkspacePage } from "./pages";
 import { RoguardConnection } from "./roguard-connection";
 const NAV = [
   { label: "Network Builder", Icon: Network },
-  { label: "Network Templates", Icon: FolderOpen },
-  { label: "Radio Environment", Icon: Network },
-  { label: "Simulation Runtime", Icon: Gauge, divider: true },
-  { label: "ZeroMQ / RF Transport", Icon: Cable },
+  { label: "Simulation Runtime", Icon: Gauge },
   { label: "Native Measurements", Icon: Activity },
-  { label: "Logs & Diagnostics", Icon: Logs },
-  { label: "Experiment Manager", Icon: FolderOpen },
-  { label: "Settings", Icon: Settings },
 ];
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -94,7 +84,6 @@ function StudioWorkspace() {
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(false);
   const [page, setPage] = useState("Network Builder");
-  const [sidebar, setSidebar] = useState(true);
   const [inspector, setInspector] = useState(true);
   const [layer, setLayer] = useState("Designed");
   const [toast, setToast] = useState("");
@@ -426,60 +415,42 @@ function StudioWorkspace() {
     setName(`LTE experiment · ${new Date().toLocaleDateString()}`);
     setDialog("experiment");
   };
+  const openProjectPage = (nextPage: string) => {
+    setPage(nextPage);
+    setProjectMenu(false);
+  };
   return (
-    <div className={`studio-app ${sidebar ? "" : "sidebar-collapsed"}`}>
+    <div className="studio-app">
       <aside className="navigation">
         <a className="brand" href="/" aria-label="srsRAN Studio">
           <span className="brand-mark">
             <Shield size={23} strokeWidth={1.6} />
             <i />
           </span>
-          {sidebar && (
-            <strong>
-              srsRAN<span>STUDIO</span>
-            </strong>
-          )}
+          <strong>
+            srsRAN<span>STUDIO</span>
+          </strong>
         </a>
-        <nav id="workspace-nav" aria-label="Workspace">
-          {NAV.map(({ label, Icon, divider }) => (
+        <nav aria-label="Workspace">
+          {NAV.map(({ label, Icon }) => (
             <button
               key={label}
               title={label}
               aria-label={label}
               aria-current={page === label ? "page" : undefined}
-              className={`${page === label ? "active" : ""} ${divider ? "nav-divider" : ""}`}
+              className={page === label ? "active" : ""}
               onClick={() => setPage(label)}
             >
               <Icon size={17} strokeWidth={1.6} />
-              {sidebar && <span>{label}</span>}
-              {page === label && sidebar && (
-                <span className="nav-active-mark" />
-              )}
+              <span>{label}</span>
             </button>
           ))}
         </nav>
-        <div className="nav-bottom">
-          <button
-            className="collapse-button"
-            onClick={() => setSidebar(!sidebar)}
-            aria-controls="workspace-nav"
-            aria-expanded={sidebar}
-            aria-label={sidebar ? "Collapse sidebar" : "Expand sidebar"}
-            title={sidebar ? "Collapse sidebar" : "Expand sidebar"}
-          >
-            {sidebar ? (
-              <ArrowLeftToLine size={16} />
-            ) : (
-              <ArrowRightFromLine size={16} />
-            )}
-            {sidebar && <span>Collapse sidebar</span>}
-          </button>
-        </div>
       </aside>
       <main className="main-shell">
         <header className="topbar">
           <div className="project-switcher">
-            <button onClick={() => setProjectMenu(!projectMenu)}>
+            <button aria-expanded={projectMenu} onClick={() => setProjectMenu(!projectMenu)}>
               <span className="project-icon">
                 <Network size={17} />
               </span>
@@ -504,14 +475,17 @@ function StudioWorkspace() {
                   <Plus size={14} />
                   New project
                 </button>
-                <button
-                  onClick={() => {
-                    setPage("Configuration Files");
-                    setProjectMenu(false);
-                  }}
-                >
+                <button onClick={() => openProjectPage("Network Templates")}>
+                  <ListChecks size={14} />
+                  New from template
+                </button>
+                <button onClick={() => openProjectPage("Configuration Files")}>
                   <FolderOpen size={14} />
                   Open saved project
+                </button>
+                <button onClick={() => openProjectPage("Experiment Manager")}>
+                  <FlaskConical size={14} />
+                  Saved experiments
                 </button>
                 <button
                   onClick={() => {
@@ -785,6 +759,14 @@ function StudioWorkspace() {
                   {filteredLogs.length > 300 ? "Latest 300 / " : ""}
                   {filteredLogs.length} entries
                 </span>
+                <button
+                  type="button"
+                  aria-label="Event history"
+                  title="Event history"
+                  onClick={() => setPage("Logs & Diagnostics")}
+                >
+                  <Logs size={14} />
+                </button>
                 <button
                   aria-label="Expand diagnostics"
                   onClick={() => setLogHeight(logHeight > 300 ? 205 : 420)}

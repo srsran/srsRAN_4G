@@ -19,8 +19,8 @@ namespace isolation and per-role logs. Unexpected child exits fail the run.
 provides session-protected APIs and immutable experiment captures through SQLite
 JSON records in `storage.py`. No database reset or schema replacement is needed.
 
-The Network Builder exposes static per-cell/per-UE attenuation. Radio Environment
-positions and mobility plans are design metadata. The transport view renders
+The Network Builder exposes static per-cell/per-UE attenuation. Canvas positions
+and saved mobility plans are design metadata. The transport view renders
 broker JSON separately from native UE measurements. Existing protocol fixtures
 exercise variable-frame alignment, weighted sums and independent UE inputs.
 Historical native evidence in `network-evidence/native-profiles.json` records
@@ -35,7 +35,7 @@ they are historical evidence, not verification of this revision.
 | R01 | Dynamic attenuation | No; static gains only | No | Broker source | No runtime gain control or transition ramp |
 | R02 | Gain scheduler | No | No | Runner control supports shutdown only | Scheduling, pause/resume, applied acknowledgments absent |
 | R03 | Path loss | No | No | Position metadata only | No distance-to-I/Q coupling |
-| R04 | Mobility | Partial design metadata | No | Models/environment view | No movement-driven gain; no demonstrated handover |
+| R04 | Mobility | Saved design metadata | No | Topology model | No movement-driven gain; no demonstrated handover |
 | R05 | Delay | No | No | Broker has no delay stage | LTE timing constraints untested |
 | R06 | Fading | No | No | Broker has static real gains | Seeded time-varying coefficients absent |
 | R07 | Interference | Partial actual co-channel sums | Historical static profiles only | FC32 sum tests | Baseline/interference native measurement comparison absent |

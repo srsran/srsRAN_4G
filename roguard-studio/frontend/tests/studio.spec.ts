@@ -78,6 +78,7 @@ test("editor controls, persistence, real runtime and evidence export", async ({
   await expect(
     page.locator(".stat-card").first().locator("strong"),
   ).not.toHaveText("—dBm", { timeout: 20000 });
+  await page.getByRole("button", { name: "Simulation Runtime", exact: true }).click();
   await page
     .getByRole("button", { name: "ZeroMQ / RF Transport", exact: true })
     .click();

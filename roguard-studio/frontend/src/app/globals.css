@@ -214,9 +214,6 @@ pre,
   min-height: 650px;
   overflow: hidden;
 }
-.studio-app.sidebar-collapsed {
-  grid-template-columns: 66px minmax(0, 1fr);
-}
 .navigation {
   background: #1d2022;
   border-right: 1px solid var(--border);
@@ -291,56 +288,6 @@ pre,
   bottom: 10px;
   width: 2px;
   background: var(--cyan);
-}
-.nav-active-mark {
-  margin-left: auto;
-  width: 4px;
-  height: 4px;
-  background: var(--cyan);
-  border-radius: 50%;
-}
-.navigation nav > button.nav-divider {
-  margin-top: 21px;
-}
-.navigation nav > button.nav-divider:after {
-  content: "";
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  top: -12px;
-  height: 1px;
-  background: #344149;
-}
-.nav-bottom {
-  padding: 12px 11px;
-  flex-shrink: 0;
-}
-.collapse-button {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  font-size: 10px;
-  color: #93a8b5;
-  border-radius: 5px;
-  padding: 10px 12px;
-  width: 100%;
-}
-.collapse-button:hover {
-  background: #2c383f;
-  color: #d6e7f1;
-}
-.sidebar-collapsed .brand {
-  justify-content: center;
-  padding: 0;
-}
-.sidebar-collapsed .navigation nav,
-.sidebar-collapsed .nav-bottom {
-  padding-inline: 8px;
-}
-.sidebar-collapsed .navigation nav > button,
-.sidebar-collapsed .collapse-button {
-  justify-content: center;
-  padding: 12px;
 }
 .main-shell {
   display: flex;
@@ -2452,8 +2399,7 @@ td {
     grid-template-columns: 66px minmax(0, 1fr);
   }
   .brand > strong,
-  .navigation nav > button > span,
-  .nav-bottom {
+  .navigation nav > button > span {
     display: none;
   }
   .brand {
@@ -2725,9 +2671,6 @@ td {
 .inspector-tab-buttons button { cursor: pointer; padding: 8px; color: #8497a2; }
 .inspector-tab-buttons button[aria-pressed=true] { color: #8bdded; border-bottom: 2px solid #58bdcf; }
 .inspector .code-block { max-width: 100%; white-space: pre; overflow: auto; max-height: 400px; }
-.environment-map { background: #101c25; width: 100%; min-height: 380px; border: 1px solid #304352; border-radius: 8px; }
-.environment-map text { fill: #d4e5ed; font: 12px Inter, sans-serif; }
-.environment-map .map-note { fill: #8fabb9; font-size: 10px; }
 .capability-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 16px; }
 .capability-grid .surface { padding: 18px; }
 .page-content table { width: 100%; border-collapse: collapse; }

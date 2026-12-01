@@ -20,7 +20,7 @@ The launcher also builds the broker when its source hash changes. It needs g++/C
 
 ## Choose a template
 
-1. Open **Network Templates**.
+1. Choose **New from template** from the project menu.
 2. Preview a versioned design, its ownership, purpose, expected behavior, prerequisites and limitations.
 3. Select **Create editable project**. It creates fresh project/process/cell/link IDs without changing existing projects or an applied run.
 4. Open **Simulation Runtime** and read **Configuration compatibility**.

@@ -27,20 +27,14 @@ Saving a supported PCI change while running retains the old native observation a
 - **Observed** topology: native attached UE PCI/EARFCN and provenance. A unique applied-cell match supplies the serving-cell label; ECI is not independently measured, and ambiguous or detached associations stay unresolved.
 - In **Network Builder**, select an eNodeB or one of its owned cells to inspect or edit its configuration.
 - In **Simulation Runtime**, inspect the current process state and topology compatibility.
-- **ZeroMQ / RF Transport**: choose an eNodeB RF interface, review/edit designed ports, and inspect actual isolated runtime sockets separately. Adding transport edges is not I/Q summation.
-- **Native Measurements**: actual CSV measurements and original units; missing values stay unavailable.
-- **Logs & Diagnostics**: actual native and supervisor output with run provenance.
-
-## Radio environment and mobility
-
-**Radio Environment** is a 2D design-coordinate view. It displays eNodeBs, configured cells, UE placement and configured I/Q transport, plus a separate native serving-cell evidence panel. Positions are not a calibrated geographical map; no coverage heatmap or distance-derived RSRP is manufactured.
-
-Select **Mobility plans** in **Radio Environment** to save UE start/end points, planned speed and duration. The dashed path represents the saved plan. Changing the plan affects only the design.
+- Open **ZeroMQ / RF Transport** from **Simulation Runtime** to review and edit configured ports and inspect runtime sockets.
+- **Native Measurements** shows actual CSV measurements in their original units. Missing values stay unavailable.
+- The bottom diagnostics panel shows native and supervisor output. Its **Event history** button opens the recorded evidence for lifecycle and configuration changes.
 
 ## Save experiments and integrate
 
-**Capture experiment** saves the designed topology, applied run if available, native measurements, configuration and logs. Ground truth is explicitly analyst-supplied metadata. Export ZIP/JSON/CSV from **Experiment Manager**. Restore creates a stopped project with fresh component and cell identities; it preserves the original snapshot.
+**Capture experiment** saves the designed topology, applied run if available, native measurements, configuration and logs. The analyst supplies ground truth. Choose **Saved experiments** from the project menu to export ZIP/JSON/CSV or restore a snapshot. Restore creates a stopped project with fresh component and cell identities and preserves the original snapshot.
 
-Choose **Open saved project** from the project menu to reopen saved projects or export topology JSON. The owned-cell domain is `srsran.studio.topology.v2`. Studio converts old unversioned flat projects when it reads them. Old annotations are metadata. Open **Settings** → **Capability matrix** for the A–E support classes. For source evidence, see [the native audit](NATIVE_AUDIT.md).
+Choose **Open saved project** from the project menu to reopen saved projects or export topology JSON. The owned-cell domain is `srsran.studio.topology.v2`. Studio converts old unversioned flat projects when it reads them. Old annotations are metadata. Open **Simulation Runtime → Engine settings → Capability matrix** for the A–E support classes. For source evidence, see [the native audit](NATIVE_AUDIT.md).
 
 Roguard integration remains read-only and authenticated. The existing token configuration and `/integration/v1/` snapshot, replay, SSE and schema routes remain in use. Read [the integration contract notes](ROGUARD_INTEGRATION.md) and [current verification](WORKBENCH_VALIDATION.md) before interpreting feature status.
