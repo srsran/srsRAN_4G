@@ -164,8 +164,55 @@ int nas_5g::write_pdu(srsran::unique_byte_buffer_t pdu)
     case nas_5gs_hdr::security_header_type_opts::integrity_protected_and_ciphered_with_new_5G_nas_context:
       return SRSRAN_ERROR;
     default:
-      logger.error("Not handling NAS message with unkown security header");
-      break;
+      logger.error("Not handling NAS message with unknown security header type 0x%02x",
+                   static_cast<uint8_t>(nas_msg.hdr.security_header_type));
+      return SRSRAN_ERROR;
+  }
+
+  // Parse the message header
+  asn1::cbit_ref hdr_bref(pdu->msg, pdu->N_bytes);
+  if (nas_msg.hdr.unpack(hdr_bref) != SRSASN_SUCCESS) {
+    logger.error("Unable to unpack NAS message header");
+    return SRSRAN_ERROR;
+  }
+
+  if (nas_msg.hdr.security_header_type == nas_5gs_hdr::security_header_type_opts::plain_5gs_nas_message) {
+    if (has_sec_ctxt) {
+      logger.error("Rejecting plain NAS message %s with active security context", nas_msg.hdr.message_type.to_string());
+      return SRSRAN_ERROR;
+    }
+    switch (nas_msg.hdr.message_type) {
+      case msg_opts::options::identity_request:
+      case msg_opts::options::authentication_request:
+      case msg_opts::options::authentication_result:
+      case msg_opts::options::authentication_reject:
+      case msg_opts::options::registration_reject:
+      case msg_opts::options::deregistration_accept_ue_originating:
+      case msg_opts::options::service_reject:
+        break;
+      default:
+        logger.error("Rejecting plain NAS message %s without integrity protection",
+                     nas_msg.hdr.message_type.to_string());
+        return SRSRAN_ERROR;
+    }
+  }
+
+  // Security header type 3 is reserved for Security Mode Command (TS 24.501, table 9.3.1).
+  if (nas_msg.hdr.security_header_type ==
+          nas_5gs_hdr::security_header_type_opts::integrity_protected_with_new_5G_nas_context &&
+      nas_msg.hdr.message_type != msg_opts::options::security_mode_command) {
+    logger.error("Not handling NAS message %s with security header type 0x03: reserved for Security Mode Command",
+                 nas_msg.hdr.message_type.to_string());
+    return SRSRAN_ERROR;
+  }
+
+  // Security Mode Command requires security header type 3 (TS 24.501, section 5.4.2.2).
+  if (nas_msg.hdr.message_type == msg_opts::options::security_mode_command &&
+      nas_msg.hdr.security_header_type !=
+          nas_5gs_hdr::security_header_type_opts::integrity_protected_with_new_5G_nas_context) {
+    logger.error("Not handling Security Mode Command with security header type 0x%02x: expected 0x03",
+                 static_cast<uint8_t>(nas_msg.hdr.security_header_type));
+    return SRSRAN_ERROR;
   }
 
   if (pcap != nullptr) {
@@ -174,7 +221,7 @@ int nas_5g::write_pdu(srsran::unique_byte_buffer_t pdu)
 
   logger.info(pdu->msg, pdu->N_bytes, "Decrypted DL PDU (length %d)", pdu->N_bytes);
 
-  // Parse the message header
+  // Parse the complete message
   if (nas_msg.unpack(pdu) != SRSRAN_SUCCESS) {
     logger.error("Unable to unpack complete NAS pdu");
     return SRSRAN_ERROR;
@@ -221,8 +268,9 @@ int nas_5g::write_pdu(srsran::unique_byte_buffer_t pdu)
       handle_configuration_update_command(nas_msg.configuration_update_command());
       break;
     default:
-      logger.error(
-          "Not handling NAS message type: %s (0x%02x)", nas_msg.hdr.message_type.to_string(), nas_msg.hdr.message_type);
+      logger.error("Not handling NAS message type: %s (0x%02x)",
+                   nas_msg.hdr.message_type.to_string(),
+                   static_cast<uint8_t>(nas_msg.hdr.message_type.value));
       break;
   }
   return SRSRAN_SUCCESS;
