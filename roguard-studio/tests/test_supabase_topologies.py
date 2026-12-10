@@ -141,3 +141,38 @@ def test_routes_require_local_session_and_cloud_token_and_block_writes(client):
     assert len(requests) == 1
     client.cookies.clear()
     assert client.get(f'/api/supabase/list_topologies?environment_id={CLOUD_ID}', headers=headers).status_code == 401
+
+
+def test_prepare_validates_saved_revision_and_resolves_only_matching_studio_source(client):
+    from app.topology_conversion import import_snapshot
+
+    draft = import_snapshot({'document': DOCUMENT, **IDENTITY}, local_id=LOCAL_ID).topology
+    store = client.app.state.store
+    saved = store.save_topology(draft.model_dump())
+    responses = []
+
+    def respond(request):
+        responses.append(json.loads(request.content))
+        return httpx.Response(200, json=[
+            {'topology_id': str(CLOUD_ID), 'studio_source_id': str(CLOUD_ID),
+             'studio_topology_id': LOCAL_ID, 'created_at': STAMP, 'active_version_id': None, 'latest_version': 9},
+            {'topology_id': str(UUID(int=2)), 'studio_source_id': store.source_id,
+             'studio_topology_id': LOCAL_ID, 'created_at': STAMP, 'active_version_id': None, 'latest_version': 3},
+        ])
+
+    client.app.dependency_overrides[topology_reads] = lambda: TopologyReads(
+        SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    path = f'/api/topologies/{LOCAL_ID}/publish/prepare'
+    headers = {'X-Studio-Cloud-Token': TOKEN}
+    body = {'environment_id': str(CLOUD_ID), 'studio_revision': saved['revision']}
+    assert client.post(path, json=body, headers=headers).json() == {
+        'topology_id': str(UUID(int=2)), 'expected_version': 3,
+    }
+    assert client.post(path, json={**body, 'studio_revision': 2}, headers=headers).status_code == 409
+    saved['nodes'] = []
+    saved['links'] = []
+    saved = store.save_topology(saved)
+    invalid = client.post(path, json={**body, 'studio_revision': saved['revision']}, headers=headers)
+    assert invalid.status_code == 422
+    assert invalid.json()['error']['code'] == 'INVALID_TOPOLOGY'
+    assert responses == [{'p_environment_id': str(CLOUD_ID)}]

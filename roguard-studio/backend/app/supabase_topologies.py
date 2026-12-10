@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, Field, StringConstraints, TypeAdapter
 
-from .models import Strict
-from .topology_conversion import BaselineDocument, Identifier
+from .models import Strict, Topology
+from .topology_conversion import BaselineDocument, Identifier, project_topology
 
 ERRORS = {
     'INVALID_REQUEST': (400, 'Check the request fields.'),
@@ -35,14 +35,18 @@ ERRORS = {
 
 
 class BaselineError(Exception):
-    def __init__(self, code: str, message: str | None = None):
+    def __init__(self, code: str, message: str | None = None, *, publication_attempted: bool | None = None):
         self.status, default_message = ERRORS[code]
         self.code = code
         self.message = message or default_message
+        self.publication_attempted = publication_attempted
         super().__init__(self.message)
 
     def response(self):
-        return JSONResponse({'error': {'code': self.code, 'message': self.message}}, status_code=self.status)
+        error = {'code': self.code, 'message': self.message}
+        if self.publication_attempted is not None:
+            error['details'] = {'publication_attempted': self.publication_attempted}
+        return JSONResponse({'error': error}, status_code=self.status)
 
 
 class BaselineRoute(APIRoute):
@@ -125,6 +129,11 @@ class PublicationRequest(Strict):
     expected_version: int = Field(ge=0, strict=True)
     request_key: UUID
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
+
+
+class PublicationPreparation(Strict):
+    environment_id: UUID
+    studio_revision: int = Field(gt=0, strict=True)
 
 
 class TopologyReads:
@@ -239,4 +248,27 @@ async def get_approved_topology(environment_id: UUID, studio_source_id: UUID, st
 
 @router.post('/api/topologies/{studio_topology_id}/publish')
 async def publish_topology(studio_topology_id: StudioTopologyId, body: PublicationRequest, token: CloudToken):
-    raise BaselineError('BASELINE_STORE_UNAVAILABLE', 'Publication requires the approved managed gateway.')
+    raise BaselineError('BASELINE_STORE_UNAVAILABLE', 'Publication requires the approved managed gateway.',
+                        publication_attempted=False)
+
+
+@router.post('/api/topologies/{studio_topology_id}/publish/prepare')
+async def prepare_publication(studio_topology_id: StudioTopologyId, body: PublicationPreparation,
+                              request: Request, token: CloudToken, reads: Reads):
+    store = request.app.state.store
+    saved = store.get('topology', studio_topology_id)
+    if saved is None:
+        raise BaselineError('TOPOLOGY_NOT_FOUND', 'Save this Studio topology before publishing.')
+    if saved.get('revision') != body.studio_revision:
+        raise BaselineError('STUDIO_REVISION_CONFLICT')
+    try:
+        project_topology(Topology.model_validate(saved))
+    except ValueError:
+        raise BaselineError('INVALID_TOPOLOGY', 'Review the saved design and correct unsupported LTE settings or relationships.') from None
+
+    source_id = UUID(store.source_id)
+    topologies = await reads.list_topologies(token, body.environment_id)
+    existing = next((entry for entry in topologies if entry.studio_source_id == source_id
+                     and entry.studio_topology_id == studio_topology_id), None)
+    return {'topology_id': existing.topology_id if existing else None,
+            'expected_version': existing.latest_version if existing else 0}

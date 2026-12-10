@@ -59,6 +59,7 @@ import { TopologyCanvas } from "./topology";
 import { Inspector } from "./inspector";
 import { WorkspacePage } from "./pages";
 import { RoguardConnection } from "./roguard-connection";
+import { TopologyPublication, type PublicationIntent } from "./topology-publication";
 const NAV = [
   { label: "Network Builder", Icon: Network },
   { label: "Simulation Runtime", Icon: Gauge },
@@ -94,6 +95,7 @@ function StudioWorkspace() {
   const [logs, setLogs] = useState<Log[]>([]);
   const [dialog, setDialog] = useState<"new" | "experiment" | null>(null);
   const [pendingRun, setPendingRun] = useState<"start" | "restart" | null>(null);
+  const [publication, setPublication] = useState<PublicationIntent | null>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Normal");
   const [search, setSearch] = useState("");
@@ -313,7 +315,7 @@ function StudioWorkspace() {
       if (
         ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable ||
-        dialog || pendingRun
+        dialog || pendingRun || publication
       )
         return;
       const mod = e.metaKey || e.ctrlKey;
@@ -347,7 +349,7 @@ function StudioWorkspace() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [page, layer, dialog, pendingRun, save, notify]);
+  }, [page, layer, dialog, pendingRun, publication, save, notify]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (useStudio.getState().dirty) e.preventDefault();
@@ -482,6 +484,13 @@ function StudioWorkspace() {
                 <button onClick={() => openProjectPage("Configuration Files")}>
                   <FolderOpen size={14} />
                   Open saved project
+                </button>
+                <button disabled={!ready} onClick={() => {
+                  const { id, name, revision } = useStudio.getState().topology;
+                  setPublication({ id, name, revision });
+                  setProjectMenu(false);
+                }}>
+                  <Upload size={14} /> Publish Topology to Supabase
                 </button>
                 <button onClick={() => openProjectPage("Experiment Manager")}>
                   <FlaskConical size={14} />
@@ -889,6 +898,7 @@ function StudioWorkspace() {
           </motion.div>
         )}
       </AnimatePresence>
+      <TopologyPublication intent={publication} onClose={() => setPublication(null)} />
       {pendingRun && (
         <div className="modal-backdrop">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="connection-title">
