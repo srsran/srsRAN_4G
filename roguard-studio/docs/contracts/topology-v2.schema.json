@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ROGUARD approved LTE simulation design (v2)",
+  "description": "Allowlisted projection of a saved Studio design. Cross-record checks are specified in supabase-rpc.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "technology",
+    "runtime",
+    "transport",
+    "band",
+    "name",
+    "execution_adapter",
+    "epc_nodes",
+    "enodebs",
+    "ues",
+    "neighbor_relations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "roguard.lte-baseline.v2"
+    },
+    "technology": {
+      "const": "lte"
+    },
+    "runtime": {
+      "const": "srsran_4g"
+    },
+    "transport": {
+      "const": "zeromq"
+    },
+    "band": {
+      "const": 7
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "execution_adapter": {
+      "enum": [
+        "legacy",
+        "matrix-iq-v2"
+      ]
+    },
+    "epc_nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "$ref": "topology.schema.json#/$defs/epc"
+      }
+    },
+    "enodebs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "$ref": "topology.schema.json#/$defs/enodeb"
+      }
+    },
+    "ues": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 98,
+      "items": {
+        "$ref": "topology.schema.json#/$defs/ue"
+      }
+    },
+    "neighbor_relations": {
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_cell_id",
+          "to_cell_id",
+          "relation_kind"
+        ],
+        "properties": {
+          "from_cell_id": {
+            "$ref": "topology.schema.json#/$defs/studio_id"
+          },
+          "to_cell_id": {
+            "$ref": "topology.schema.json#/$defs/studio_id"
+          },
+          "relation_kind": {
+            "const": "declared"
+          }
+        }
+      }
+    }
+  }
+}
