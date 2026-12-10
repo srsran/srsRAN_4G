@@ -132,3 +132,44 @@ test("a denied environment leaves the local project intact", async ({ page }) =>
   await expect(loader.getByRole("button", { name: "Load into Studio" })).toHaveCount(0);
   await expect(page.locator(".project-switcher")).toContainText(initialTopology().name);
 });
+
+test("shows an approved baseline only after authoritative refresh confirms the pending version", async ({ page }) => {
+  let approved = false;
+  await page.route("**/api/supabase/list_topologies?*", (route) =>
+    route.fulfill({ json: [{ topology_id: cloud, studio_topology_id: "default",
+      active_version_id: approved ? pendingVersion : activeVersion, latest_version: 4 }] }));
+  await page.route("**/api/supabase/list_topology_versions?*", (route) =>
+    route.fulfill({ json: [
+      { version: 3, version_id: activeVersion, publication_status: "approved" },
+      { version: 4, version_id: pendingVersion, publication_status: approved ? "approved" : "pending" },
+    ] }));
+  await page.route("**/api/supabase/load_topology?*", (route) =>
+    route.fulfill({ json: {
+      topology: { ...initialTopology(), name: "Candidate", revision: 4 },
+      topology_id: cloud, version_id: pendingVersion, version: 4, latest_version: 4,
+      active_version_id: activeVersion, publication_status: "pending", can_update: true,
+      neighbor_relations: [], local_only_fields: ["subscriber provisioning"],
+    } }));
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && /\/publish$|\/api\/simulations\/|approve_topology/.test(path)) writes.push(path);
+  });
+  await start(page);
+  const loader = await browse(page);
+  await loader.getByLabel("Cloud topology").selectOption(cloud);
+  await loader.getByLabel("Cloud version").selectOption("4");
+  await loader.getByRole("button", { name: "Preview version" }).click();
+  await loader.getByRole("button", { name: "Load into Studio" }).click();
+  const status = await openAction(page, "Cloud topology status");
+  await expect(status.getByText("Pending approval", { exact: true })).toBeVisible();
+  await expect(status.getByText(`Version 3 · ${activeVersion}`, { exact: true })).toBeVisible();
+  approved = true;
+  await expect(status.getByText("Pending approval", { exact: true })).toBeVisible();
+  await status.getByLabel("Supabase user access token").fill("mock-user-token");
+  await status.getByRole("button", { name: "Refresh cloud status" }).click();
+  await expect(status.getByText("Approved", { exact: true })).toBeVisible();
+  const active = status.getByText("Active approved version", { exact: true }).locator("xpath=following-sibling::dd[1]");
+  await expect(active).toHaveText(`Version 4 · ${pendingVersion}`);
+  expect(writes).toEqual([]);
+});

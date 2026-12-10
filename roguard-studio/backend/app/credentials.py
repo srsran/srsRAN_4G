@@ -1,17 +1,20 @@
-"""Load only the integration credential from Studio's private local file."""
+"""Read named settings from Studio's private local files."""
 import os
 import shlex
 
 
 def integration_token(studio, allow_file=True):
-    if 'STUDIO_INTEGRATION_TOKEN' in os.environ:
-        return os.environ['STUDIO_INTEGRATION_TOKEN']
-    path=studio/'.env'
-    if not allow_file or not path.exists():
+    return local_setting('STUDIO_INTEGRATION_TOKEN', studio / '.env' if allow_file else None)
+
+
+def local_setting(name, path):
+    if name in os.environ:
+        return os.environ[name]
+    if path is None or not path.is_file():
         return ''
-    token=''
+    value=''
     for line in path.read_text().splitlines():
         key,separator,raw=line.strip().removeprefix('export ').partition('=')
-        if separator and key.strip()=='STUDIO_INTEGRATION_TOKEN':
-            token=' '.join(shlex.split(raw,comments=True))
-    return token
+        if separator and key.strip()==name:
+            value=' '.join(shlex.split(raw,comments=True))
+    return value

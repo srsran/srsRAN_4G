@@ -113,6 +113,18 @@ def test_configuration_requires_safe_origin_and_publishable_key(monkeypatch):
         SupabaseSettings.from_env()
 
 
+def test_private_supabase_file_is_used_when_launcher_environment_is_unset(tmp_path, monkeypatch):
+    monkeypatch.setattr('app.supabase_topologies.STUDIO', tmp_path)
+    monkeypatch.delenv('STUDIO_SUPABASE_URL', raising=False)
+    monkeypatch.delenv('STUDIO_SUPABASE_PUBLISHABLE_KEY', raising=False)
+    (tmp_path / '.env.supabase').write_text(
+        f'STUDIO_SUPABASE_URL={URL}\nSTUDIO_SUPABASE_PUBLISHABLE_KEY={KEY}\n')
+    assert SupabaseSettings.from_env() == SupabaseSettings(URL, KEY)
+    monkeypatch.setenv('STUDIO_SUPABASE_URL', '')
+    with pytest.raises(BaselineError):
+        SupabaseSettings.from_env()
+
+
 def test_routes_require_local_session_and_cloud_token_and_block_writes(client):
     requests = []
 

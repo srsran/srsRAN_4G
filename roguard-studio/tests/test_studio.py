@@ -147,3 +147,22 @@ def test_restore_snapshot_preserves_evidence_and_remaps_design(client,baseline):
     assert not ({n['id'] for n in t['nodes']} & {n.id for n in baseline.nodes})
     assert client.get(f'/api/experiments/{eid}/export?format=json').json()['topology']['id']=='default'
     assert client.get('/api/simulations').json()['state']=='stopped'
+
+
+def test_concurrent_saves_allow_only_one_writer_for_the_same_revision(client, baseline):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    initial = client.put(f'/api/topologies/{baseline.id}', json=baseline.model_dump(mode='json')).json()
+    both_ready = Barrier(2)
+
+    def save(name):
+        both_ready.wait(timeout=5)
+        return name, client.put(f'/api/topologies/{baseline.id}', json={**initial, 'name': name}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = dict(workers.map(save, ('First concurrent draft', 'Second concurrent draft')))
+    assert sorted(outcomes.values()) == [200, 409]
+    stored = client.get(f'/api/topologies/{baseline.id}').json()
+    assert stored['revision'] == initial['revision'] + 1
+    assert outcomes[stored['name']] == 200

@@ -1,5 +1,4 @@
 """User-scoped PostgREST access to the agreed topology read RPCs."""
-import os
 from dataclasses import dataclass
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -12,6 +11,8 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, Field, StringConstraints, TypeAdapter
 
+from .credentials import local_setting
+from .discovery import STUDIO
 from .models import Strict, Topology
 from .topology_conversion import BaselineDocument, Identifier, import_snapshot, project_topology
 
@@ -71,17 +72,18 @@ class SupabaseSettings:
 
     @classmethod
     def from_env(cls):
-        url = os.environ.get('STUDIO_SUPABASE_URL', '').strip()
-        key = os.environ.get('STUDIO_SUPABASE_PUBLISHABLE_KEY', '').strip()
         try:
+            settings = STUDIO / '.env.supabase'
+            url = local_setting('STUDIO_SUPABASE_URL', settings).strip()
+            key = local_setting('STUDIO_SUPABASE_PUBLISHABLE_KEY', settings).strip()
             origin = urlsplit(url)
             valid = (origin.hostname and origin.port != 0 and origin.path in ('', '/')
                      and not (origin.username is not None or origin.password is not None
                               or origin.query or origin.fragment)
                      and (origin.scheme == 'https' or
                           origin.scheme == 'http' and origin.hostname in ('localhost', '127.0.0.1', '::1')))
-        except ValueError:
-            valid = False
+        except (OSError, ValueError):
+            raise BaselineError('BASELINE_STORE_UNAVAILABLE') from None
         if not valid or not key.startswith('sb_publishable_') or any(char.isspace() for char in url + key):
             raise BaselineError('BASELINE_STORE_UNAVAILABLE')
         return cls(url.rstrip('/'), key)
