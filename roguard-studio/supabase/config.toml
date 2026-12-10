@@ -1,0 +1,8 @@
+project_id = "roguard-studio"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
