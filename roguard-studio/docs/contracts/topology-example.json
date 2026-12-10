@@ -1,0 +1,54 @@
+{
+  "schema_version": "roguard.lte-baseline.v1",
+  "technology": "lte",
+  "runtime": "srsran_4g",
+  "transport": "zeromq",
+  "band": 7,
+  "name": "Single-cell LTE laboratory",
+  "execution_adapter": "legacy",
+  "epc_nodes": [
+    {
+      "id": "epc-1",
+      "name": "EPC 1",
+      "core_adapter": "srsepc",
+      "mcc": "001",
+      "mnc": "01",
+      "tac": 7,
+      "apn": "srsapn"
+    }
+  ],
+  "enodebs": [
+    {
+      "id": "enb-1",
+      "name": "eNodeB 1",
+      "epc_id": "epc-1",
+      "enb_id": 411,
+      "n_prb": 50,
+      "cells": [
+        {
+          "id": "cell-1",
+          "name": "Cell 1",
+          "cell_id": 1,
+          "pci": 1,
+          "tac": 7,
+          "dl_earfcn": 3350,
+          "ul_earfcn": 21350,
+          "rf_port": 0,
+          "root_seq_idx": 128,
+          "ho_active": false,
+          "rf_attenuation_db": 0
+        }
+      ]
+    }
+  ],
+  "ues": [
+    {
+      "id": "ue-1",
+      "name": "UE 1",
+      "epc_id": "epc-1",
+      "dl_earfcn": 3350,
+      "path_attenuation_db": {}
+    }
+  ],
+  "neighbor_relations": []
+}

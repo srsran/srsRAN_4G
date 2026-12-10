@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ROGUARD approved LTE simulation design",
+  "description": "Allowlisted projection of a saved Studio design. Cross-record checks are specified in supabase-rpc.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "technology",
+    "runtime",
+    "transport",
+    "band",
+    "name",
+    "execution_adapter",
+    "epc_nodes",
+    "enodebs",
+    "ues",
+    "neighbor_relations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "roguard.lte-baseline.v1"
+    },
+    "technology": {
+      "const": "lte"
+    },
+    "runtime": {
+      "const": "srsran_4g"
+    },
+    "transport": {
+      "const": "zeromq"
+    },
+    "band": {
+      "const": 7
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "execution_adapter": {
+      "enum": [
+        "legacy",
+        "matrix-iq-v2"
+      ]
+    },
+    "epc_nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/epc"
+      }
+    },
+    "enodebs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/enodeb"
+      }
+    },
+    "ues": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 98,
+      "items": {
+        "$ref": "#/$defs/ue"
+      }
+    },
+    "neighbor_relations": {
+      "type": "array",
+      "maxItems": 0
+    }
+  },
+  "$defs": {
+    "studio_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,80}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\u0000-\\u001f]+$"
+    },
+    "mnc": {
+      "type": "string",
+      "pattern": "^[0-9]{2,3}$"
+    },
+    "earfcn": {
+      "type": "integer",
+      "minimum": 2750,
+      "maximum": 3449
+    },
+    "attenuation_db": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 80
+    },
+    "epc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "core_adapter",
+        "mcc",
+        "mnc",
+        "tac",
+        "apn"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "core_adapter": {
+          "const": "srsepc"
+        },
+        "mcc": {
+          "const": "001"
+        },
+        "mnc": {
+          "$ref": "#/$defs/mnc"
+        },
+        "tac": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "apn": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}$"
+        }
+      }
+    },
+    "enodeb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "epc_id",
+        "enb_id",
+        "n_prb",
+        "cells"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "epc_id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "enb_id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048575
+        },
+        "n_prb": {
+          "enum": [
+            6,
+            15,
+            25,
+            50,
+            100
+          ]
+        },
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/cell"
+          }
+        }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "cell_id",
+        "pci",
+        "tac",
+        "dl_earfcn",
+        "ul_earfcn",
+        "rf_port",
+        "root_seq_idx",
+        "ho_active",
+        "rf_attenuation_db"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "cell_id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "pci": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 503
+        },
+        "tac": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "dl_earfcn": {
+          "$ref": "#/$defs/earfcn"
+        },
+        "ul_earfcn": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 20750,
+              "maximum": 21449
+            }
+          ]
+        },
+        "rf_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "root_seq_idx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 837
+        },
+        "ho_active": {
+          "const": false
+        },
+        "rf_attenuation_db": {
+          "$ref": "#/$defs/attenuation_db"
+        }
+      }
+    },
+    "ue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "epc_id",
+        "dl_earfcn",
+        "path_attenuation_db"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "epc_id": {
+          "$ref": "#/$defs/studio_id"
+        },
+        "dl_earfcn": {
+          "$ref": "#/$defs/earfcn"
+        },
+        "path_attenuation_db": {
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": {
+            "$ref": "#/$defs/studio_id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/attenuation_db"
+          }
+        }
+      }
+    }
+  }
+}

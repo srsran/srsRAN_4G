@@ -96,20 +96,16 @@ Studio exposes an optional authenticated read-only machine interface at `/integr
 
 See [integration audit, contracts, configuration, startup and native demo](docs/ROGUARD_INTEGRATION.md) and the [version 1 source event schema](docs/integration-event.v1.schema.json). `STUDIO_DATA_DIR` optionally selects a separate persistence directory; native execution still uses the existing private run directory and single-chain engine.
 
-Studio's default backend reads `STUDIO_INTEGRATION_TOKEN` from the private `roguard-studio/.env` file when no explicit environment value is supplied. The RoGuard launcher creates matching local credentials. An explicit environment value (including empty to disable integration) takes precedence.
+Studio's default backend also reads `STUDIO_INTEGRATION_TOKEN` from the private `roguard-studio/.env` file when no explicit environment value is supplied. The Roguard setup helper creates matching local credentials; restart an already-running Studio backend once after first configuration. An explicit environment value (including empty to disable integration) takes precedence.
 
 The Roguard dashboard on port 3001 also needs its separate simulation bridge
 on port 8100. From the sibling `rogue-bs-detection` repository, run
 `npm run dev:local` to configure and start both services. If the dashboard is
 already running, `python3 scripts/start-local.py --backend-only` starts the
 bridge while leaving the dashboard running. Keep that terminal open.
-In Studio, choose **Start simulation** and then **Connect & start simulation**.
-Studio looks for the saved dashboard or the default at `http://localhost:3001`
-and supplies its current API address automatically. If you started RoGuard on
-a different port, open **Use a custom dashboard URL** and enter its dashboard
-address once.
-
 A `502` from `/api/simulation/state` or `/api/simulation/stream` means the
 dashboard could not reach the bridge; starting Studio alone does not start it.
+After first-time integration setup, restart Studio to load its credential;
+this stops any active LTE run, which must then be started again.
 
-arffffffffff***********
+
