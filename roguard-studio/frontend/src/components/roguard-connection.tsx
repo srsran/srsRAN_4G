@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, PlugZap } from "lucide-react";
 import { api } from "@/lib/studio";
@@ -24,8 +24,7 @@ export function RoguardConnection({
 }) {
   const qc = useQueryClient();
   const [dashboardUrl, setDashboardUrl] = useState("");
-  const [studioUrl, setStudioUrl] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const connection = useQuery({
@@ -33,27 +32,25 @@ export function RoguardConnection({
     queryFn: () => api<Connection>("/roguard/connection"),
     refetchInterval: 4000,
   });
-  useEffect(() => {
-    if (connection.data && !loaded) {
-      setDashboardUrl(connection.data.dashboard_url);
-      setStudioUrl(connection.data.studio_url);
-      setLoaded(true);
-    }
-  }, [connection.data, loaded]);
+  const status = connection.data;
+  // An older backend reports Studio's frontend port as its unsaved dashboard default.
+  const suggestedDashboard = status?.state === "not-configured" && status.dashboard_url === "http://localhost:3000"
+    ? "http://localhost:3001" : status?.dashboard_url;
 
   return (
     <form onSubmit={async (event) => {
       event.preventDefault();
+      if (!status) return;
       setBusy(true);
       setError("");
       try {
         const saved = await api<Connection>("/roguard/connection", "POST", {
-          dashboard_url: dashboardUrl,
-          studio_url: studioUrl,
+          dashboard_url: (custom && dashboardUrl.trim()) || suggestedDashboard,
+          studio_url: status.studio_url,
         });
         qc.setQueryData(["roguard-connection"], saved);
-        setDashboardUrl(saved.dashboard_url);
-        setStudioUrl(saved.studio_url);
+        setDashboardUrl("");
+        setCustom(false);
         await onConnected?.();
       } catch (reason) {
         setError(String(reason));
@@ -61,30 +58,33 @@ export function RoguardConnection({
         setBusy(false);
       }
     }}>
-      <h3>RoGuard connection</h3>
-      <p>Connect RoGuard to this simulation using your existing local credentials.</p>
-      <label className="field">
-        <span>RoGuard dashboard URL</span>
-        <input required disabled={busy || !loaded} value={dashboardUrl}
-          placeholder="http://localhost:3000"
-          onChange={(event) => setDashboardUrl(event.target.value)} />
-      </label>
-      <label className="field">
-        <span>Studio API URL</span>
-        <input required disabled={busy || !loaded} value={studioUrl}
-          placeholder="http://127.0.0.1:8000"
-          onChange={(event) => setStudioUrl(event.target.value)} />
-      </label>
-      <p className="help-text">Use the RoGuard dashboard’s port and Studio’s control API port. Both services must be running. Settings are saved and the bridge reconnects automatically.</p>
+      {!onConnected && <h3>RoGuard connection</h3>}
       <p role="status">
-        {busy ? "Connecting RoGuard and waiting for live ingestion…" :
-          connection.data?.connected ? "RoGuard connected to this Studio" :
-          `RoGuard: ${connection.data?.state ?? "loading"}`}
+        {busy ? "Connecting RoGuard and waiting for live ingestion…" : status?.connected
+          ? `RoGuard is connected at ${status.dashboard_url}.`
+          : status?.state === "ready" ? `Found RoGuard at ${status.dashboard_url}.`
+          : status?.state === "unavailable" ? "RoGuard’s local dashboard and bridge are unavailable."
+          : status ? `Ready to try ${suggestedDashboard}.`
+          : connection.isError ? "Could not check RoGuard’s connection." : "Looking for RoGuard…"}
       </p>
+      {status?.state === "unavailable" && (
+        <p className="help-text">Run <code>npm run dev:local</code> in the <code>rogue-bs-detection</code> folder and keep that terminal open.</p>
+      )}
+      <Button type="button" size="sm" variant="ghost" aria-expanded={custom} disabled={busy}
+        onClick={() => setCustom(!custom)}>
+        {custom ? "Use automatic connection" : "Use a custom dashboard URL"}
+      </Button>
+      {custom && (
+        <label className="field">
+          <span>RoGuard dashboard URL</span>
+          <input disabled={busy} value={dashboardUrl} placeholder={suggestedDashboard}
+            onChange={(event) => setDashboardUrl(event.target.value)} />
+        </label>
+      )}
       {(error || connection.error) && <p role="alert">{error || String(connection.error)}</p>}
       <div className="modal-actions">
         {onCancel && <Button type="button" disabled={busy} onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="default" disabled={busy || !loaded}>
+        <Button type="submit" variant="default" disabled={busy || !status}>
           {busy ? <Loader2 size={14} className="spin" /> : <PlugZap size={14} />}
           {busy ? "Connecting…" : actionLabel}
         </Button>

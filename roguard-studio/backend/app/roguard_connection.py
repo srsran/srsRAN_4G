@@ -8,6 +8,8 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
+DEFAULT_DASHBOARD_URL = 'http://localhost:3001'
+
 
 def local_origin(value):
     value = value.strip()
@@ -26,14 +28,14 @@ def local_origin(value):
 
 
 class ConnectionInput(BaseModel):
-    dashboard_url: str = Field(min_length=1, max_length=2048)
-    studio_url: str = Field(min_length=1, max_length=2048)
+    dashboard_url: str | None = Field(default=None, min_length=1, max_length=2048)
+    studio_url: str | None = Field(default=None, min_length=1, max_length=2048)
     credential: SecretStr = SecretStr('')
 
     @field_validator('dashboard_url', 'studio_url')
     @classmethod
     def validate_url(cls, value):
-        return local_origin(value)
+        return local_origin(value) if value is not None else None
 
 
 def local_analyst_credential(studio):
@@ -64,19 +66,36 @@ def persist_source_token(directory, token):
 async def read_connection(client, url):
     response = await client.get(url + '/api/simulation/connection')
     if response.status_code == 404:
-        raise HTTPException(409, 'This RoGuard service needs the frontend connection update. Restart its dashboard and bridge after updating them.')
+        raise HTTPException(409, 'This address does not expose the RoGuard connection API. Use the RoGuard dashboard URL and restart its dashboard and bridge after updating.')
     if response.status_code != 200:
         raise HTTPException(409, 'RoGuard dashboard or bridge is unavailable. Start both services and check the dashboard URL.')
     state = response.json()
-    if not isinstance(state, dict) or not isinstance(state.get('bridge'), dict) or 'studio_url' not in state:
+    if (not isinstance(state, dict) or not isinstance(state.get('bridge'), dict) or
+            not isinstance(state.get('studio_url'), str)):
         raise HTTPException(409, 'This URL is not a RoGuard dashboard. Enter the RoGuard address rather than the Studio address.')
     return state
 
 
+async def find_dashboard(saved_url):
+    candidates = dict.fromkeys((saved_url or DEFAULT_DASHBOARD_URL, DEFAULT_DASHBOARD_URL))
+    async with httpx.AsyncClient(timeout=3, trust_env=False, follow_redirects=False) as client:
+        for url in candidates:
+            try:
+                return url, await read_connection(client, url)
+            except (httpx.HTTPError, ValueError, HTTPException):
+                continue
+    return saved_url or DEFAULT_DASHBOARD_URL, None
+
+
 def connected(state, source_id, studio_url):
-    return (state.get('source_id') == source_id and
-            state.get('studio_url', '').rstrip('/') == studio_url.rstrip('/') and
-            state['bridge'].get('connection') == 'connected')
+    if state.get('source_id') != source_id or state['bridge'].get('connection') != 'connected':
+        return False
+    try:
+        active = urlsplit(local_origin(state['studio_url']))
+        expected = urlsplit(local_origin(studio_url))
+    except ValueError:
+        return False
+    return (active.port or 80) == (expected.port or 80)
 
 
 async def configure_connection(body, token, source_id):

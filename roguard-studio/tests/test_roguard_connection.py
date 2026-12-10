@@ -2,8 +2,10 @@ import json
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app.main import create_app
 from app.roguard_connection import ConnectionInput, configure_connection, local_analyst_credential
 
 
@@ -80,3 +82,31 @@ def test_failed_connection_does_not_start_simulation(client, monkeypatch):
         'dashboard_url': 'localhost:3001', 'studio_url': 'localhost:8000'})
     assert result.status_code == 409
     assert client.get('/api/simulations').json()['state'] == 'stopped'
+
+
+def test_automatic_connect_uses_the_default_dashboard_and_current_studio_port(tmp_path, monkeypatch):
+    def respond(request):
+        assert request.url.host == 'localhost'
+        assert request.url.port == 3001
+        assert request.url.path == '/api/simulation/connection'
+        return httpx.Response(200, json={'studio_url': '', 'bridge': {'connection': 'not-configured'}})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr('app.roguard_connection.httpx.AsyncClient',
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs))
+    monkeypatch.delenv('STUDIO_INTEGRATION_TOKEN', raising=False)
+    monkeypatch.setattr('app.main.local_analyst_credential', lambda _: 'local-analyst-token')
+
+    async def configure(body, token, source_id):
+        assert body.dashboard_url == 'http://localhost:3001'
+        assert body.studio_url == 'http://127.0.0.1:18080'
+
+    monkeypatch.setattr('app.main.configure_connection', configure)
+    with TestClient(create_app(tmp_path), base_url='http://127.0.0.1:18080',
+                    headers={'Origin': 'http://127.0.0.1:3000'}) as client:
+        assert client.post('/api/session').status_code == 200
+        assert client.get('/api/roguard/connection').json()['state'] == 'ready'
+        assert client.post('/api/roguard/connection', json={}).json() == {
+            'dashboard_url': 'http://localhost:3001', 'studio_url': 'http://127.0.0.1:18080',
+            'connected': True, 'state': 'connected',
+        }

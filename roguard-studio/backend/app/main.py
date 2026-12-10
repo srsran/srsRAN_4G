@@ -20,8 +20,7 @@ from .engine import Engine
 from .integration import router as integration_router
 from .credentials import integration_token as configured_integration_token
 from .roguard_connection import (ConnectionInput, local_analyst_credential, saved_source_token,
-                                  persist_source_token, configure_connection, read_connection, connected)
-import httpx
+                                  persist_source_token, configure_connection, find_dashboard, connected)
 
 ORIGINS={'http://127.0.0.1:3000','http://localhost:3000','http://127.0.0.1:8000','http://localhost:8000'}
 for port in (os.environ.get('ROGUARD_FRONTEND_PORT'), os.environ.get('ROGUARD_BACKEND_PORT')):
@@ -114,29 +113,41 @@ def create_app(data_dir=None):
         return value
     @app.get('/api/system')
     def system():return {**installation(),'resources':resources(),'timestamp':now()}
+    def local_studio_url(request):
+        _, port = request.scope.get('server') or ('127.0.0.1', 8000)
+        return f'http://127.0.0.1:{port}'
+
     @app.get('/api/roguard/connection')
     async def roguard_connection(request:Request):
-        saved=store().get('settings','roguard-connection') or {}
-        port=request.scope.get('server',('127.0.0.1',8000))[1]
-        result={'dashboard_url':saved.get('dashboard_url','http://localhost:3000'),
-                'studio_url':saved.get('studio_url',f'http://127.0.0.1:{port}'),
-                'connected':False,'state':'not-configured'}
-        if saved:
-            try:
-                async with httpx.AsyncClient(timeout=3,trust_env=False,follow_redirects=False) as client:
-                    state=await read_connection(client,result['dashboard_url'])
-                result.update(connected=connected(state,store().source_id,result['studio_url']),state=state['bridge'].get('connection','disconnected'))
-            except (httpx.HTTPError,ValueError,HTTPException):result['state']='unavailable'
-        return result
+        saved = store().get('settings', 'roguard-connection') or {}
+        dashboard_url, state = await find_dashboard(saved.get('dashboard_url'))
+        studio_url = local_studio_url(request)
+        is_connected = state is not None and connected(state, store().source_id, studio_url)
+        return {'dashboard_url': dashboard_url, 'studio_url': studio_url, 'connected': is_connected,
+                'state': 'connected' if is_connected else 'ready' if state is not None else 'unavailable'}
+
     @app.post('/api/roguard/connection')
-    async def connect_roguard(body:ConnectionInput):
+    async def connect_roguard(request: Request, body: ConnectionInput):
         nonlocal integration_token
         async with app.state.connection_lock:
+            dashboard_url = body.dashboard_url
+            if dashboard_url is None:
+                saved = store().get('settings', 'roguard-connection') or {}
+                dashboard_url, state = await find_dashboard(saved.get('dashboard_url'))
+                if state is None:
+                    raise HTTPException(409, 'Start RoGuard with npm run dev:local from the rogue-bs-detection folder, then try again. If it uses a custom port, add its dashboard URL.')
+            body = body.model_copy(update={'dashboard_url': dashboard_url,
+                                           'studio_url': body.studio_url or local_studio_url(request)})
             if not integration_token:
                 if 'STUDIO_INTEGRATION_TOKEN' in os.environ:
                     raise HTTPException(409,'Studio integration is explicitly disabled by its environment setting.')
-                integration_token=secrets.token_urlsafe(32)
-                persist_source_token(directory,integration_token)
+                token = configured_integration_token(STUDIO, allow_file=data_dir is None)
+                if token and len(token) < 32:
+                    raise HTTPException(409, 'The local Studio integration credential must contain at least 32 characters.')
+                if not token:
+                    token = secrets.token_urlsafe(32)
+                    persist_source_token(directory, token)
+                integration_token = token
             if not body.credential.get_secret_value():
                 body=body.model_copy(update={'credential':type(body.credential)(local_analyst_credential(STUDIO))})
             await configure_connection(body,integration_token,store().source_id)
