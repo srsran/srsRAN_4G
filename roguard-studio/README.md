@@ -107,3 +107,5 @@ A `502` from `/api/simulation/state` or `/api/simulation/stream` means the
 dashboard could not reach the bridge; starting Studio alone does not start it.
 After first-time integration setup, restart Studio to load its credential;
 this stops any active LTE run, which must then be started again.
+
+arffffffffff***********
