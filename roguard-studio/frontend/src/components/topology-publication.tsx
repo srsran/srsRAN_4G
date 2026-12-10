@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { api, StudioApiError, useStudio, type Topology } from "@/lib/studio";
+import type { CloudBinding } from "@/lib/topology-cloud";
 import { Button } from "./ui/button";
 
 export type PublicationIntent = Pick<Topology, "id" | "name" | "revision">;
@@ -27,8 +28,10 @@ const statusLabels: Record<Receipt["publication_status"], string> = {
   rejected: "Rejected version",
 };
 
-export function TopologyPublication({ intent, onClose }: {
+export function TopologyPublication({ intent, binding, onConfirm, onClose }: {
   intent: PublicationIntent | null;
+  binding?: CloudBinding;
+  onConfirm: (id: string, binding: CloudBinding) => void;
   onClose: () => void;
 }) {
   const [token, setToken] = useState("");
@@ -44,6 +47,8 @@ export function TopologyPublication({ intent, onClose }: {
 
   if (!intent) return null;
   const draft = retry?.draft ?? intent;
+  const destination = binding?.environmentId ?? environment;
+  const blocked = !retry && binding?.canUpdate === false;
   const receipt = result?.draft.id === draft.id ? result.receipt : undefined;
   const needsSave = !retry && (dirty || current.id !== draft.id ||
     current.revision !== draft.revision || draft.revision < 1);
@@ -52,7 +57,7 @@ export function TopologyPublication({ intent, onClose }: {
 
   async function publish() {
     const latest = useStudio.getState();
-    if (inFlight.current || (!retry && (needsSave || latest.dirty ||
+    if (inFlight.current || blocked || (!retry && (needsSave || latest.dirty ||
         latest.topology.id !== draft.id || latest.topology.revision !== draft.revision))) return;
     inFlight.current = true;
     setBusy(true);
@@ -65,7 +70,8 @@ export function TopologyPublication({ intent, onClose }: {
       if (!attempt) {
         const target = await api<Target>(`${path}/prepare`, "POST", {
           studio_revision: draft.revision,
-          environment_id: environment.trim(),
+          environment_id: destination.trim(),
+          ...(binding && { topology_id: binding.topologyId, base_version: binding.baseVersion }),
         }, { ...request, signal: AbortSignal.timeout(20000) });
         const state = useStudio.getState();
         if (state.dirty || state.topology.id !== draft.id || state.topology.revision !== draft.revision) {
@@ -77,7 +83,7 @@ export function TopologyPublication({ intent, onClose }: {
           setError("Studio could not resolve the cloud version. Try again.");
           return;
         }
-        attempt = { draft, environment: environment.trim(), body: {
+        attempt = { draft, environment: destination.trim(), body: {
           topology_id: target.topology_id,
           expected_version: target.expected_version,
           studio_revision: draft.revision,
@@ -95,6 +101,16 @@ export function TopologyPublication({ intent, onClose }: {
         throw new Error("Invalid publication receipt");
       }
       setResult({ receipt: saved, draft: attempt.draft });
+      const previous = binding?.topologyId === saved.topology_id ? binding : undefined;
+      onConfirm(attempt.draft.id, {
+        environmentId: attempt.environment, topologyId: saved.topology_id,
+        baseVersion: saved.version, baseVersionId: saved.version_id,
+        latestVersion: Math.max(saved.version, previous?.latestVersion ?? 0),
+        activeVersionId: saved.active === true ? saved.version_id : previous?.activeVersionId ?? null,
+        activeVersion: saved.active === true ? saved.version : previous?.activeVersion,
+        status: saved.publication_status, localRevision: attempt.draft.revision,
+        confirmedAt: new Date().toISOString(), canUpdate: true,
+      });
       setRetry(undefined);
       setReason("");
     } catch (error) {
@@ -121,12 +137,14 @@ export function TopologyPublication({ intent, onClose }: {
         <h2 id="publication-title">Publish Topology to Supabase</h2>
         <p><strong>{draft.name}</strong> · Studio revision {draft.revision}</p>
         <p>Publication submits this design for review. The trusted baseline changes only after approval.</p>
+        {binding && !retry && <p>Cloud base version {binding.baseVersion} · {binding.topologyId}</p>}
+        {blocked && <p role="status">This separate draft cannot submit updates to the original cloud topology.</p>}
         {needsSave && !receipt && <p role="status">Save the current design, then reopen Publish to submit that revision.</p>}
         {!receipt && (
           <>
             <label className="field">
               <span>Supabase environment ID</span>
-              <input required disabled={busy || !!retry} value={environment}
+              <input required disabled={busy || !!retry || !!binding} value={destination}
                 onChange={(event) => setEnvironment(event.target.value)} />
             </label>
             <label className="field">
@@ -160,8 +178,8 @@ export function TopologyPublication({ intent, onClose }: {
             if (!retry) setToken("");
             onClose();
           }}>{receipt ? "Done" : "Close"}</Button>
-          {!receipt && <Button type="submit" variant="default" disabled={busy || needsSave || !token.trim() ||
-            (!retry && (!environment.trim() || reason.trim().length < 5))}>
+          {!receipt && <Button type="submit" variant="default" disabled={busy || blocked || needsSave || !token.trim() ||
+            (!retry && (!destination.trim() || reason.trim().length < 5))}>
             {busy ? "Publishing…" : retry ? "Retry same submission" : "Submit for review"}
           </Button>}
         </div>

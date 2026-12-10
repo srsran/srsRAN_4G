@@ -60,6 +60,8 @@ import { Inspector } from "./inspector";
 import { WorkspacePage } from "./pages";
 import { RoguardConnection } from "./roguard-connection";
 import { TopologyPublication, type PublicationIntent } from "./topology-publication";
+import { TopologyCloud } from "./topology-cloud";
+import type { CloudBinding } from "@/lib/topology-cloud";
 const NAV = [
   { label: "Network Builder", Icon: Network },
   { label: "Simulation Runtime", Icon: Gauge },
@@ -96,6 +98,22 @@ function StudioWorkspace() {
   const [dialog, setDialog] = useState<"new" | "experiment" | null>(null);
   const [pendingRun, setPendingRun] = useState<"start" | "restart" | null>(null);
   const [publication, setPublication] = useState<PublicationIntent | null>(null);
+  const [cloudMode, setCloudMode] = useState<"load" | "status" | null>(null);
+  const [cloudBindings, setCloudBindings] = useState<Record<string, CloudBinding>>({});
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("studio-cloud-bindings");
+      if (saved) setCloudBindings(JSON.parse(saved));
+    } catch { /* Session storage is optional. */ }
+  }, []);
+  const rememberCloud = (id: string, value: CloudBinding) => {
+    setCloudBindings((previous) => {
+      const next = { ...previous, [id]: value };
+      try { sessionStorage.setItem("studio-cloud-bindings", JSON.stringify(next)); }
+      catch { /* Keep the association in memory when storage is unavailable. */ }
+      return next;
+    });
+  };
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Normal");
   const [search, setSearch] = useState("");
@@ -315,7 +333,7 @@ function StudioWorkspace() {
       if (
         ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable ||
-        dialog || pendingRun || publication
+        dialog || pendingRun || publication || cloudMode
       )
         return;
       const mod = e.metaKey || e.ctrlKey;
@@ -349,7 +367,7 @@ function StudioWorkspace() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [page, layer, dialog, pendingRun, publication, save, notify]);
+  }, [page, layer, dialog, pendingRun, publication, cloudMode, save, notify]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (useStudio.getState().dirty) e.preventDefault();
@@ -491,6 +509,18 @@ function StudioWorkspace() {
                   setProjectMenu(false);
                 }}>
                   <Upload size={14} /> Publish Topology to Supabase
+                </button>
+                <button disabled={!ready} onClick={() => {
+                  setCloudMode("load");
+                  setProjectMenu(false);
+                }}>
+                  <Download size={14} /> Load Topology from Supabase
+                </button>
+                <button onClick={() => {
+                  setCloudMode("status");
+                  setProjectMenu(false);
+                }}>
+                  <InfoIcon /> Cloud topology status
                 </button>
                 <button onClick={() => openProjectPage("Experiment Manager")}>
                   <FlaskConical size={14} />
@@ -898,7 +928,17 @@ function StudioWorkspace() {
           </motion.div>
         )}
       </AnimatePresence>
-      <TopologyPublication intent={publication} onClose={() => setPublication(null)} />
+      <TopologyPublication intent={publication} binding={publication ? cloudBindings[publication.id] : undefined}
+        onConfirm={rememberCloud} onClose={() => setPublication(null)} />
+      {cloudMode && <TopologyCloud mode={cloudMode} binding={cloudBindings[topology.id]}
+        onConfirm={(id, binding) => {
+          rememberCloud(id, binding);
+          if (cloudMode === "load") {
+            setPage("Network Builder");
+            setLayer("Designed");
+            setValidation(undefined);
+          }
+        }} onClose={() => setCloudMode(null)} />}
       {pendingRun && (
         <div className="modal-backdrop">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="connection-title">

@@ -153,6 +153,10 @@ def test_prepare_validates_saved_revision_and_resolves_only_matching_studio_sour
 
     def respond(request):
         responses.append(json.loads(request.content))
+        if request.url.path.endswith('/get_topology_snapshot'):
+            return httpx.Response(200, json={**IDENTITY, 'topology_id': str(UUID(int=2)), 'version': 3,
+                                             'document': DOCUMENT, 'publication_status': 'approved',
+                                             'active': True, 'recorded_at': STAMP})
         return httpx.Response(200, json=[
             {'topology_id': str(CLOUD_ID), 'studio_source_id': str(CLOUD_ID),
              'studio_topology_id': LOCAL_ID, 'created_at': STAMP, 'active_version_id': None, 'latest_version': 9},
@@ -164,15 +168,73 @@ def test_prepare_validates_saved_revision_and_resolves_only_matching_studio_sour
         SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
     path = f'/api/topologies/{LOCAL_ID}/publish/prepare'
     headers = {'X-Studio-Cloud-Token': TOKEN}
-    body = {'environment_id': str(CLOUD_ID), 'studio_revision': saved['revision']}
+    body = {'environment_id': str(CLOUD_ID), 'studio_revision': saved['revision'],
+            'topology_id': str(UUID(int=2)), 'base_version': 3}
     assert client.post(path, json=body, headers=headers).json() == {
         'topology_id': str(UUID(int=2)), 'expected_version': 3,
     }
     assert client.post(path, json={**body, 'studio_revision': 2}, headers=headers).status_code == 409
+    stale = client.post(path, json={**body, 'base_version': 1}, headers=headers)
+    assert stale.json()['error']['code'] == 'BASE_VERSION_CONFLICT'
     saved['nodes'] = []
     saved['links'] = []
     saved = store.save_topology(saved)
     invalid = client.post(path, json={**body, 'studio_revision': saved['revision']}, headers=headers)
     assert invalid.status_code == 422
     assert invalid.json()['error']['code'] == 'INVALID_TOPOLOGY'
-    assert responses == [{'p_environment_id': str(CLOUD_ID)}]
+    assert responses.count({'p_topology_id': str(UUID(int=2)), 'p_version': 3}) == 2
+
+
+def test_load_uses_authorized_scope_and_preserves_local_identity(client):
+    from app.models import Topology
+    from app.topology_conversion import import_snapshot, project_topology
+
+    store = client.app.state.store
+    design = import_snapshot({'document': DOCUMENT, **IDENTITY}, local_id=LOCAL_ID).topology
+    design.nodes[-1].config.device_id = 'local-ue-device'
+    for _ in range(3):
+        design = Topology.model_validate(store.save_topology(design.model_dump()))
+    scope = {**SCOPE, 'studio_source_id': store.source_id}
+    calls = []
+
+    def respond(request):
+        assert request.headers['authorization'] == f'Bearer {TOKEN}'
+        method = request.url.path.rsplit('/', 1)[-1]
+        calls.append(method)
+        if method == 'list_topologies':
+            return httpx.Response(200, json=[{
+                'topology_id': str(CLOUD_ID), 'studio_source_id': store.source_id,
+                'studio_topology_id': LOCAL_ID, 'created_at': STAMP,
+                'active_version_id': str(UUID(int=2)), 'latest_version': 2,
+            }])
+        if method == 'get_topology_snapshot':
+            return httpx.Response(200, json={**IDENTITY, 'document': DOCUMENT,
+                                             'publication_status': 'approved', 'active': False, 'recorded_at': STAMP})
+        assert method == 'get_active_topology'
+        return httpx.Response(200, json={**IDENTITY, **scope, 'version': 2, 'version_id': str(UUID(int=2)),
+                                         'document': DOCUMENT, 'active': True, 'approved_at': STAMP})
+
+    client.app.dependency_overrides[topology_reads] = lambda: TopologyReads(
+        SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    headers = {'X-Studio-Cloud-Token': TOKEN}
+    path = '/api/supabase/load_topology'
+    params = {'environment_id': str(CLOUD_ID), 'topology_id': str(CLOUD_ID)}
+    denied = client.get(path, params={**params, 'topology_id': str(UUID(int=100))}, headers=headers)
+    assert denied.status_code == 404
+    assert calls == ['list_topologies']
+    historical = client.get(path, params={**params, 'version': 1}, headers=headers).json()
+    assert historical['version'] == 1
+    assert historical['active_version_id'] == str(UUID(int=2))
+    assert historical['can_update'] is True
+    assert historical['topology']['id'] == LOCAL_ID
+    assert historical['topology']['revision'] == 3
+    assert historical['topology']['nodes'][-1]['config']['device_id'] == 'local-ue-device'
+    assert historical['local_only_fields']
+    assert project_topology(historical['topology']).model_dump(mode='json') == DOCUMENT
+    active = client.get(path, params=params, headers=headers).json()
+    assert active['version'] == 2
+    assert active['active_version_id'] == active['version_id']
+    assert active['publication_status'] == 'approved'
+    assert store.get('topology', LOCAL_ID) == design.model_dump()
+    assert client.get('/api/simulations').json()['state'] == 'stopped'
+    assert client.post('/api/supabase/approve_topology_change', headers=headers, json={}).status_code == 404

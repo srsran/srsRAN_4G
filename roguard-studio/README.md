@@ -122,4 +122,15 @@ Publication is disabled until the managed gateway is approved and available.
 The Studio backend does not accept a service-role key. Backend adapter tests
 use a mock HTTP transport and do not require shared Supabase access.
 
+Use **Load Topology from Supabase** in the project menu to enter an authorized
+environment ID and preview its active baseline or a historical version. The
+contract provides no environment-listing RPC. Loading opens a local draft and
+requires confirmation before replacing unsaved changes. Review the local-only
+settings shown in the preview before running the draft.
+
+Use **Cloud topology status** to refresh the submitted or loaded base and the
+active approved version independently. Review the latest version before
+updating a stale base. Approval and rejection are handled through the RoGuard
+administrator workflow.
+
 

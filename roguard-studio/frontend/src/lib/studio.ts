@@ -353,6 +353,7 @@ type StudioState = {
   setSelected: (ids: string[]) => void;
   edit: (fn: (t: Topology) => void, history?: boolean) => void;
   load: (t: Topology) => void;
+  loadDraft: (t: Topology) => void;
   saved: (t: Topology, requested: Topology) => void;
   undo: () => void;
   redo: () => void;
@@ -397,6 +398,8 @@ export const useStudio = create<StudioState>((set, get) => ({
       future: [],
       selected: [],
     }),
+  loadDraft: (t) =>
+    set({ topology: copy(t), dirty: true, past: [], future: [], selected: [] }),
   saved: (t, requested) =>
     set((s) => {
       if (s.topology.id !== t.id) return {};

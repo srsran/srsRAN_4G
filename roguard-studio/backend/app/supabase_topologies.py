@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, Header, Path, Query, Request
@@ -13,7 +13,7 @@ from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, Field, StringConstraints, TypeAdapter
 
 from .models import Strict, Topology
-from .topology_conversion import BaselineDocument, Identifier, project_topology
+from .topology_conversion import BaselineDocument, Identifier, import_snapshot, project_topology
 
 ERRORS = {
     'INVALID_REQUEST': (400, 'Check the request fields.'),
@@ -134,6 +134,8 @@ class PublicationRequest(Strict):
 class PublicationPreparation(Strict):
     environment_id: UUID
     studio_revision: int = Field(gt=0, strict=True)
+    topology_id: UUID | None = None
+    base_version: int | None = Field(default=None, gt=0, strict=True)
 
 
 class TopologyReads:
@@ -246,6 +248,52 @@ async def get_approved_topology(environment_id: UUID, studio_source_id: UUID, st
     return await reads.get_approved_topology(token, environment_id, studio_source_id, studio_topology_id, version)
 
 
+@router.get('/api/supabase/load_topology')
+async def load_topology(environment_id: UUID, topology_id: UUID, token: CloudToken, reads: Reads,
+                        request: Request, version: Annotated[int | None, Query(gt=0, le=2147483647)] = None):
+    entries = await reads.list_topologies(token, environment_id)
+    entry = next((item for item in entries if item.topology_id == topology_id), None)
+    if entry is None:
+        raise BaselineError('TOPOLOGY_NOT_FOUND')
+    snapshot = (await reads.get_topology_snapshot(token, topology_id, version) if version is not None else
+                await reads.get_approved_topology(token, environment_id, entry.studio_source_id,
+                                                  entry.studio_topology_id, None))
+    if snapshot.topology_id != topology_id:
+        raise BaselineError('BASELINE_STORE_UNAVAILABLE')
+    store = request.app.state.store
+    same_source = entry.studio_source_id == UUID(store.source_id)
+    saved = store.get('topology', entry.studio_topology_id) if same_source else None
+    can_update = saved is not None and saved['revision'] >= snapshot.studio_revision
+    try:
+        imported = import_snapshot(snapshot.model_dump(), local_id=entry.studio_topology_id if can_update else str(uuid4()))
+        topology = imported.topology
+        local_nodes = {}
+        if can_update:
+            topology.revision = saved['revision']
+            local_nodes = {node.id: node for node in Topology.model_validate(saved).nodes}
+    except ValueError:
+        raise BaselineError('INVALID_TOPOLOGY', 'The selected cloud version cannot be converted into a Studio draft.') from None
+    columns = {'epc': 80, 'enb': 440, 'ue': 800}
+    rows = {kind: 0 for kind in columns}
+    cloud_fields = {'epc': {'mcc', 'mnc', 'tac', 'apn'},
+                    'enb': {'mcc', 'mnc', 'tac', 'earfcn', 'enb_id', 'n_prb'},
+                    'ue': {'mcc', 'mnc', 'apn', 'earfcn'}}
+    for node in topology.nodes:
+        local = local_nodes.get(node.id)
+        if local and local.kind == node.kind:
+            node.config = local.config.model_copy(update=node.config.model_dump(include=cloud_fields[node.kind]))
+            node.position = local.position
+        else:
+            node.position.x = columns[node.kind]
+            node.position.y = 100 + rows[node.kind] * 190
+        rows[node.kind] += 1
+    return {'topology': topology, 'topology_id': topology_id, 'version_id': snapshot.version_id,
+            'version': snapshot.version, 'publication_status': getattr(snapshot, 'publication_status', 'approved'),
+            'active_version_id': snapshot.version_id if snapshot.active else entry.active_version_id,
+            'latest_version': entry.latest_version, 'can_update': can_update,
+            'neighbor_relations': imported.neighbor_relations, 'local_only_fields': imported.local_only_fields}
+
+
 @router.post('/api/topologies/{studio_topology_id}/publish')
 async def publish_topology(studio_topology_id: StudioTopologyId, body: PublicationRequest, token: CloudToken):
     raise BaselineError('BASELINE_STORE_UNAVAILABLE', 'Publication requires the approved managed gateway.',
@@ -261,14 +309,27 @@ async def prepare_publication(studio_topology_id: StudioTopologyId, body: Public
         raise BaselineError('TOPOLOGY_NOT_FOUND', 'Save this Studio topology before publishing.')
     if saved.get('revision') != body.studio_revision:
         raise BaselineError('STUDIO_REVISION_CONFLICT')
-    try:
-        project_topology(Topology.model_validate(saved))
-    except ValueError:
-        raise BaselineError('INVALID_TOPOLOGY', 'Review the saved design and correct unsupported LTE settings or relationships.') from None
-
     source_id = UUID(store.source_id)
     topologies = await reads.list_topologies(token, body.environment_id)
     existing = next((entry for entry in topologies if entry.studio_source_id == source_id
                      and entry.studio_topology_id == studio_topology_id), None)
+    base = None
+    if existing:
+        if body.topology_id != existing.topology_id or body.base_version != existing.latest_version:
+            raise BaselineError('BASE_VERSION_CONFLICT', 'Load and review the latest cloud version before submitting an update.')
+        base = await reads.get_topology_snapshot(token, existing.topology_id, existing.latest_version)
+        if base.topology_id != existing.topology_id or base.version != existing.latest_version:
+            raise BaselineError('BASELINE_STORE_UNAVAILABLE')
+    elif body.topology_id is not None or body.base_version is not None:
+        raise BaselineError('TOPOLOGY_NOT_FOUND')
+    try:
+        design = Topology.model_validate(saved)
+        if base is None:
+            project_topology(design)
+        else:
+            project_topology(design, schema_version=base.document.schema_version,
+                             neighbor_relations=tuple(base.document.neighbor_relations))
+    except ValueError:
+        raise BaselineError('INVALID_TOPOLOGY', 'Review the saved design and correct unsupported LTE settings or relationships.') from None
     return {'topology_id': existing.topology_id if existing else None,
             'expected_version': existing.latest_version if existing else 0}
