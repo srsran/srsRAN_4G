@@ -20,6 +20,7 @@ from .engine import Engine
 from .integration import router as integration_router
 from .supabase_topologies import router as supabase_topology_router
 from .credentials import integration_token as configured_integration_token
+from .credentials import local_setting
 from .roguard_connection import (ConnectionInput, local_analyst_credential, saved_source_token,
                                   persist_source_token, configure_connection, find_dashboard, connected)
 
@@ -43,6 +44,7 @@ SCENARIOS=[
 
 def create_app(data_dir=None):
     directory=Path(data_dir or os.environ.get('STUDIO_DATA_DIR') or STUDIO/'var')
+    postgres_url = local_setting('STUDIO_POSTGRES_URL', STUDIO / '.env' if data_dir is None else None)
     integration_token=configured_integration_token(STUDIO, allow_file=data_dir is None)
     if not integration_token and 'STUDIO_INTEGRATION_TOKEN' not in os.environ:
         integration_token=saved_source_token(directory)
@@ -56,7 +58,12 @@ def create_app(data_dir=None):
         lock=(directory/'backend.lock').open('a')
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise RuntimeError('Another backend already controls this Studio data directory')
-        app.state.store=Store(directory);app.state.engine=Engine(app.state.store)
+        try:
+            app.state.store = Store(directory, postgres_url)
+        except Exception:
+            lock.close()
+            raise
+        app.state.engine=Engine(app.state.store)
         app.state.connection_lock=asyncio.Lock()
         app.state.engine.monitor_task=asyncio.create_task(app.state.engine.monitor())
         try:yield

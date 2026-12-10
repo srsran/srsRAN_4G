@@ -108,6 +108,26 @@ dashboard could not reach the bridge; starting Studio alone does not start it.
 After first-time integration setup, restart Studio to load its credential;
 this stops any active LTE run, which must then be started again.
 
+## Save Studio projects to Supabase Postgres
+
+Configure the Studio backend to use Supabase Postgres for its database. **Save project** and **Open saved project** then use Postgres directly. Runs, captured experiments, metrics, audit records and the Studio integration journal also use this database. Live processes, native run files and local credentials still use the Studio machine.
+
+1. In the Supabase dashboard, open **Connect** and copy the **Direct connection** URI. Fill in your database password and URL-encode special characters in it. Add the URI as `STUDIO_POSTGRES_URL` in the private `roguard-studio/.env` file. The backend requires TLS. Supabase's direct endpoint requires IPv6 connectivity unless the project has the IPv4 add-on.
+2. From `roguard-studio`, install the updated Python dependencies and deploy the SQL migrations. The Supabase CLI will prompt for the necessary credentials.
+
+   ```sh
+   .venv/bin/python -m pip install -r backend/requirements.lock.txt
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF --skip-pooler
+   supabase db push --dry-run
+   supabase db push
+   ```
+
+   For a dashboard-based setup on a fresh project, run `supabase/migrations/20261211100000_create_studio_persistence.sql` in **SQL Editor**. Use the same database owner for the migration and the Studio connection. Prefer the CLI if you plan to manage migration history with it.
+3. Restart Studio. On the first connection to an empty Studio database, the backend copies the existing local SQLite records and integration journal, if present. Keep `var/studio.sqlite3` as a backup. Run one Studio backend per workspace database.
+
+With no `STUDIO_POSTGRES_URL`, Studio uses `var/studio.sqlite3` or the directory configured by `STUDIO_DATA_DIR`. The **Publish Topology to Supabase** action below is the review workflow. A normal project save uses the database connection and needs no Supabase user access token.
+
 ## Supabase topology reads
 
 For an approved Supabase environment, export the variables shown in

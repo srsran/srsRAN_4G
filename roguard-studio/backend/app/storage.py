@@ -1,7 +1,10 @@
 import os
+import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import create_engine, Column, String, Integer, JSON, select, event, insert, update, func
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session
 from uuid import uuid4
 from .integration_contract import project, SCHEMA, compatible_runtime
@@ -25,20 +28,41 @@ class IntegrationRecord(Base):
     value = Column(JSON, nullable=False)
 
 class Store:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, postgres_url: str = ''):
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(directory,0o700)
-        self.engine = create_engine(f'sqlite:///{directory / "studio.sqlite3"}', connect_args={'check_same_thread':False})
-        @event.listens_for(self.engine,'connect')
-        def configure(dbapi, _):
-            dbapi.execute('PRAGMA journal_mode=WAL')
-            dbapi.execute('PRAGMA busy_timeout=5000')
-        Base.metadata.create_all(self.engine)
-        (directory/'studio.sqlite3').chmod(0o600)
+        local_database = directory / 'studio.sqlite3'
+        self.postgres = bool(postgres_url)
+        if self.postgres:
+            url = make_url(postgres_url)
+            if url.drivername not in {'postgres', 'postgresql', 'postgresql+psycopg2'} or not url.host:
+                raise ValueError('STUDIO_POSTGRES_URL must be a PostgreSQL connection URI')
+            url = url.set(drivername='postgresql+psycopg2')
+            if url.query.get('sslmode') not in {'require', 'verify-ca', 'verify-full'}:
+                url = url.update_query_dict({'sslmode': 'require'})
+            self.engine = create_engine(
+                url, pool_pre_ping=True, hide_parameters=True,
+                connect_args={'connect_timeout': 10},
+                execution_options={'schema_translate_map': {None: 'roguard_studio'}},
+            )
+        else:
+            self.engine = create_engine(f'sqlite:///{local_database}', connect_args={'check_same_thread':False})
+
+            @event.listens_for(self.engine, 'connect')
+            def configure(dbapi, _):
+                dbapi.execute('PRAGMA journal_mode=WAL')
+                dbapi.execute('PRAGMA busy_timeout=5000')
+
+            Base.metadata.create_all(self.engine)
+            local_database.chmod(0o600)
+
         # One durable source identity and atomic bootstrap of pre-integration evidence.
         with self.engine.connect() as c:
-            c.exec_driver_sql('BEGIN IMMEDIATE')
+            self._lock_writes(c)
             identity = c.execute(select(Record.value).where(Record.key=='integration:source')).scalar_one_or_none()
+            if identity is None and self.postgres and local_database.is_file():
+                self._import_sqlite(c, local_database)
+                identity = c.execute(select(Record.value).where(Record.key=='integration:source')).scalar_one_or_none()
             if identity is None:
                 identity = {'id': str(uuid4())}
                 c.execute(insert(Record).values(key='integration:source', kind='integration', value=identity))
@@ -52,7 +76,7 @@ class Store:
             c.commit()
         # Additive v1 enrichment: re-announce current applied identities for old journals.
         with self.engine.connect() as c:
-            c.exec_driver_sql('BEGIN IMMEDIATE')
+            self._lock_writes(c)
             if c.execute(select(Record.key).where(Record.key=='integration:applied-identities-v1')).first() is None:
                 runs=c.execute(select(Record.value).where(Record.kind=='run')).scalars().all()
                 if runs:
@@ -60,6 +84,37 @@ class Store:
                     self._journal(c, 'run', latest)
                 c.execute(insert(Record).values(key='integration:applied-identities-v1',kind='integration',value={'version':1}))
             c.commit()
+
+    def _lock_writes(self, connection):
+        if self.postgres:
+            # Keep journal sequence order aligned with commit order across connections.
+            connection.exec_driver_sql('SELECT pg_advisory_xact_lock(724718707091539024)')
+        else:
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+
+    @staticmethod
+    def _import_sqlite(connection, database):
+        # Copy a consistent SQLite snapshot, including any committed WAL entries.
+        source = sqlite3.connect(f'{database.resolve().as_uri()}?mode=ro', uri=True)
+        try:
+            source.execute('BEGIN')
+            for table in (Record.__table__, IntegrationRecord.__table__):
+                exists = source.execute(
+                    'SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?', ('table', table.name),
+                ).fetchone()
+                if not exists:
+                    continue
+                source.row_factory = sqlite3.Row
+                rows = source.execute(f'SELECT * FROM {table.name}')
+                for batch in iter(lambda: rows.fetchmany(500), []):
+                    connection.execute(table.insert(), [dict(row) | {'value': json.loads(row['value'])} for row in batch])
+            connection.exec_driver_sql('''
+                SELECT setval(pg_get_serial_sequence('roguard_studio.integration_events_v1', 'sequence'),
+                              coalesce(max(sequence), 1), max(sequence) IS NOT NULL)
+                FROM roguard_studio.integration_events_v1
+            ''')
+        finally:
+            source.close()
 
     def _projection(self, connection, kind, value):
         topology_id = None
@@ -103,9 +158,12 @@ class Store:
             return [self.envelope(r) for r in s.scalars(select(IntegrationRecord).where(IntegrationRecord.sequence>after).order_by(IntegrationRecord.sequence).limit(limit))]
 
     def integration_snapshot(self):
-        # Explicit read transaction: watermark and state share the same SQLite snapshot.
+        # Watermark and state must share the same database snapshot.
         with Session(self.engine) as s:
-            s.connection().exec_driver_sql('BEGIN')
+            if self.postgres:
+                s.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
+            else:
+                s.connection().exec_driver_sql('BEGIN')
             watermark = s.scalar(select(func.max(IntegrationRecord.sequence))) or 0
             runtime = s.scalar(select(IntegrationRecord).where(IntegrationRecord.kind=='runtime').order_by(IntegrationRecord.sequence.desc()).limit(1))
             metrics = []
@@ -129,7 +187,7 @@ class Store:
     def put(self, kind, key, value):
         # Source mutation and journal entry commit together. No queue loss window.
         with self.engine.connect() as c:
-            c.exec_driver_sql('BEGIN IMMEDIATE')
+            self._lock_writes(c)
             record_key = f'{kind}:{key}'
             old = c.execute(select(Record.value).where(Record.key==record_key)).scalar_one_or_none()
             if old is None:
@@ -144,9 +202,9 @@ class Store:
             return [r.value for r in s.scalars(select(Record).where(Record.kind==kind).order_by(Record.key))]
     def save_topology(self, value):
         key='topology:'+value['id']
-        # Acquire the SQLite write lock before checking revisions; concurrent windows cannot lose updates.
+        # Acquire the write lock before checking revisions; concurrent windows cannot lose updates.
         with self.engine.connect() as connection:
-            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            self._lock_writes(connection)
             old=connection.execute(select(Record.value).where(Record.key==key)).scalar_one_or_none()
             if old is not None and old['revision']!=value['revision']:
                 connection.rollback()
