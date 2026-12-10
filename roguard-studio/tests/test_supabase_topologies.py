@@ -1,0 +1,143 @@
+import json
+from pathlib import Path
+from uuid import UUID
+
+import httpx
+import pytest
+
+from app.supabase_topologies import BaselineError, SupabaseSettings, TopologyReads, topology_reads
+
+CLOUD_ID = UUID('d31391f5-26fc-499f-aecb-362240f11e05')
+TOKEN = 'fixture-user-access-token'
+KEY = 'sb_publishable_fixture'
+URL = 'https://test-project.example'
+STAMP = '2026-12-10T16:30:00Z'
+LOCAL_ID = 'fixture-studio'
+IDENTITY = {
+    'topology_id': str(CLOUD_ID), 'version_id': str(CLOUD_ID), 'version': 1,
+    'studio_revision': 2, 'content_sha256': 'a' * 64,
+}
+SCOPE = {'environment_id': str(CLOUD_ID), 'studio_source_id': str(CLOUD_ID), 'studio_topology_id': LOCAL_ID}
+DOCUMENT = json.loads((Path(__file__).resolve().parents[1] / 'docs/contracts/topology-example.json').read_text())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('method', 'args', 'rpc', 'body', 'result'), [
+    ('list_topologies', (CLOUD_ID,), 'list_topologies', {'p_environment_id': str(CLOUD_ID)},
+     [{'topology_id': str(CLOUD_ID), 'studio_source_id': str(CLOUD_ID), 'studio_topology_id': LOCAL_ID,
+       'created_at': STAMP, 'active_version_id': None, 'latest_version': 1}]),
+    ('list_topology_versions', (CLOUD_ID,), 'list_topology_versions', {'p_topology_id': str(CLOUD_ID)},
+     [{**IDENTITY, 'publication_status': 'pending', 'recorded_at': STAMP}]),
+    ('get_topology_snapshot', (CLOUD_ID, 1), 'get_topology_snapshot',
+     {'p_topology_id': str(CLOUD_ID), 'p_version': 1},
+     {**IDENTITY, 'publication_status': 'pending', 'document': DOCUMENT, 'active': False, 'recorded_at': STAMP}),
+    ('get_approved_topology', (CLOUD_ID, CLOUD_ID, LOCAL_ID, None), 'get_active_topology',
+     {f'p_{key}': value for key, value in SCOPE.items()},
+     {**IDENTITY, **SCOPE, 'document': DOCUMENT, 'active': True, 'approved_at': STAMP}),
+    ('get_approved_topology', (CLOUD_ID, CLOUD_ID, LOCAL_ID, 1), 'get_approved_topology_v1',
+     {**{f'p_{key}': value for key, value in SCOPE.items()}, 'p_version': 1},
+     {**IDENTITY, **SCOPE, 'document': DOCUMENT, 'active': False, 'approved_at': STAMP}),
+])
+async def test_rpc_contract_and_user_context(method, args, rpc, body, result):
+    def respond(request):
+        assert str(request.url) == f'{URL}/rest/v1/rpc/{rpc}'
+        assert request.method == 'POST'
+        assert request.headers['apikey'] == KEY
+        assert request.headers['authorization'] == f'Bearer {TOKEN}'
+        assert json.loads(request.content) == body
+        return httpx.Response(200, json=result)
+
+    reads = TopologyReads(SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    response = await getattr(reads, method)(TOKEN, *args)
+    if isinstance(result, list):
+        assert str(response[0].topology_id) == result[0]['topology_id']
+    else:
+        assert response.active == result['active']
+        assert response.document.model_dump(mode='json') == DOCUMENT
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('status', 'payload', 'code', 'calls'), [
+    (401, {'message': 'private auth diagnostics'}, 'AUTH_REQUIRED', 1),
+    (403, {'message': 'private permission diagnostics'}, 'FORBIDDEN', 1),
+    (404, {'code': 'PT404', 'message': 'TOPOLOGY_NOT_FOUND'}, 'TOPOLOGY_NOT_FOUND', 1),
+    (409, {'code': 'PT409', 'message': 'BASE_VERSION_CONFLICT'}, 'BASE_VERSION_CONFLICT', 1),
+    (200, {'unrecognized': 'private payload'}, 'BASELINE_STORE_UNAVAILABLE', 1),
+    (503, {'message': 'private connectivity diagnostics'}, 'BASELINE_STORE_UNAVAILABLE', 2),
+])
+async def test_safe_errors(status, payload, code, calls):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(status, json=payload)
+
+    reads = TopologyReads(SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    with pytest.raises(BaselineError) as error:
+        await reads.list_topology_versions(TOKEN, CLOUD_ID)
+    assert error.value.code == code
+    assert 'private' not in str(error.value)
+    assert len(requests) == calls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('recover', [True, False])
+async def test_read_timeout_retry(recover):
+    requests = []
+
+    def respond(request):
+        requests.append(request.content)
+        if len(requests) == 1 or not recover:
+            raise httpx.ReadTimeout('fixture timeout', request=request)
+        return httpx.Response(200, json=[])
+
+    reads = TopologyReads(SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    if recover:
+        assert await reads.list_topologies(TOKEN, CLOUD_ID) == []
+    else:
+        with pytest.raises(BaselineError, match='unavailable'):
+            await reads.list_topologies(TOKEN, CLOUD_ID)
+    assert len(requests) == 2 and requests[0] == requests[1]
+
+
+def test_configuration_requires_safe_origin_and_publishable_key(monkeypatch):
+    monkeypatch.setenv('STUDIO_SUPABASE_URL', URL)
+    monkeypatch.setenv('STUDIO_SUPABASE_PUBLISHABLE_KEY', KEY)
+    assert SupabaseSettings.from_env().url == URL
+    monkeypatch.setenv('STUDIO_SUPABASE_PUBLISHABLE_KEY', 'sb_secret_fixture')
+    with pytest.raises(BaselineError):
+        SupabaseSettings.from_env()
+    monkeypatch.setenv('STUDIO_SUPABASE_PUBLISHABLE_KEY', KEY)
+    monkeypatch.setenv('STUDIO_SUPABASE_URL', 'http://insecure.example')
+    with pytest.raises(BaselineError):
+        SupabaseSettings.from_env()
+
+
+def test_routes_require_local_session_and_cloud_token_and_block_writes(client):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    client.app.dependency_overrides[topology_reads] = lambda: TopologyReads(
+        SupabaseSettings(URL, KEY), transport=httpx.MockTransport(respond))
+    url = f'/api/supabase/list_topologies?environment_id={CLOUD_ID}'
+    assert client.get(url).json()['error']['code'] == 'AUTH_REQUIRED'
+    headers = {'X-Studio-Cloud-Token': TOKEN}
+    assert client.get(url, headers=headers).json() == []
+    assert client.get('/api/supabase/list_topologies?environment_id=invalid',
+                      headers=headers).json()['error']['code'] == 'INVALID_REQUEST'
+    url = f'/api/topologies/{LOCAL_ID}/publish'
+    body = {'topology_id': None, 'studio_revision': 1, 'expected_version': 0,
+            'request_key': str(CLOUD_ID), 'reason': 'Illustrative publication'}
+    malformed = client.post(url, json={**body, 'actor_id': 'private fixture'}, headers=headers)
+    assert malformed.status_code == 400
+    assert 'private fixture' not in malformed.text
+    for _ in range(2):
+        response = client.post(url, json=body, headers=headers)
+        assert response.status_code == 503
+        assert response.json()['error']['code'] == 'BASELINE_STORE_UNAVAILABLE'
+    assert len(requests) == 1
+    client.cookies.clear()
+    assert client.get(f'/api/supabase/list_topologies?environment_id={CLOUD_ID}', headers=headers).status_code == 401

@@ -108,4 +108,18 @@ dashboard could not reach the bridge; starting Studio alone does not start it.
 After first-time integration setup, restart Studio to load its credential;
 this stops any active LTE run, which must then be started again.
 
+## Supabase topology reads
+
+For an approved Supabase environment, export the variables shown in
+[the configuration example](supabase.env.example) before starting Studio.
+The `/api/supabase/` read routes use the same names as the topology read RPCs
+in the [RPC contract](docs/contracts/supabase-rpc.md). Each request needs a
+local Studio session and the caller's Supabase access token in
+`X-Studio-Cloud-Token`. Studio forwards the user's token so Supabase applies
+the RPC grants and environment membership checks.
+
+Publication is disabled until the managed gateway is approved and available.
+The Studio backend does not accept a service-role key. Backend adapter tests
+use a mock HTTP transport and do not require shared Supabase access.
+
 
