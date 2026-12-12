@@ -12,6 +12,13 @@ test("authors, saves, reloads and previews a topology through the local Studio A
   await page.goto("/");
   await expect(page.getByText("Engine connected", { exact: true })).toBeVisible();
   await page.locator(".project-switcher > button").click();
+  await expect(page.locator(".project-dropdown").getByRole("button")).toHaveText([
+    "New project",
+    "New from template",
+    "Open saved project",
+    "Saved experiments",
+    "Import topology JSON",
+  ]);
   await page.getByRole("button", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Local topology delivery test");
   await page.getByRole("button", { name: "Create project", exact: true }).click();

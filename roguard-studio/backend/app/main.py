@@ -18,7 +18,6 @@ from .discovery import REPO, STUDIO, installation, resources, sockets, validate
 from .configuration import generate, sanitized_config
 from .engine import Engine
 from .integration import router as integration_router
-from .supabase_topologies import router as supabase_topology_router
 from .credentials import integration_token as configured_integration_token
 from .credentials import local_setting
 from .roguard_connection import (ConnectionInput, local_analyst_credential, saved_source_token,
@@ -419,7 +418,6 @@ def create_app(data_dir=None):
         except (WebSocketDisconnect,RuntimeError):pass
         finally:engine().listeners.discard(q)
     app.include_router(integration_router())
-    app.include_router(supabase_topology_router)
     return app
 
 app=create_app()

@@ -126,31 +126,5 @@ Configure the Studio backend to use Supabase Postgres for its database. **Save p
    For a dashboard-based setup on a fresh project, run `supabase/migrations/20261211100000_create_studio_persistence.sql` in **SQL Editor**. Use the same database owner for the migration and the Studio connection. Prefer the CLI if you plan to manage migration history with it.
 3. Restart Studio. On the first connection to an empty Studio database, the backend copies the existing local SQLite records and integration journal, if present. Keep `var/studio.sqlite3` as a backup. Run one Studio backend per workspace database.
 
-With no `STUDIO_POSTGRES_URL`, Studio uses `var/studio.sqlite3` or the directory configured by `STUDIO_DATA_DIR`. The **Publish Topology to Supabase** action below is the review workflow. A normal project save uses the database connection and needs no Supabase user access token.
-
-## Supabase topology reads
-
-For an approved Supabase environment, export the variables shown in
-[the configuration example](supabase.env.example) before starting Studio.
-The `/api/supabase/` read routes use the same names as the topology read RPCs
-in the [RPC contract](docs/contracts/supabase-rpc.md). Each request needs a
-local Studio session and the caller's Supabase access token in
-`X-Studio-Cloud-Token`. Studio forwards the user's token so Supabase applies
-the RPC grants and environment membership checks.
-
-Publication is disabled until the managed gateway is approved and available.
-The Studio backend does not accept a service-role key. Backend adapter tests
-use a mock HTTP transport and do not require shared Supabase access.
-
-Use **Load Topology from Supabase** in the project menu to enter an authorized
-environment ID and preview its active baseline or a historical version. The
-contract provides no environment-listing RPC. Loading opens a local draft and
-requires confirmation before replacing unsaved changes. Review the local-only
-settings shown in the preview before running the draft.
-
-Use **Cloud topology status** to refresh the submitted or loaded base and the
-active approved version independently. Review the latest version before
-updating a stale base. Approval and rejection are handled through the RoGuard
-administrator workflow.
-
+With no `STUDIO_POSTGRES_URL`, Studio uses `var/studio.sqlite3` or the directory configured by `STUDIO_DATA_DIR`. Project saves use the configured database connection.
 

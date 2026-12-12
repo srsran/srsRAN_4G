@@ -1,5 +1,7 @@
 # Studio and RoGuard integration contract
 
+Studio's topology publication and cloud read endpoints have been removed. This document records the previous design and the database migration contracts.
+
 This is the v1 database contract for Developer 2. The database layout and ERD are in [database architecture](database-architecture.md). The baseline document is defined by [topology.schema.json](topology.schema.json) and demonstrated in [topology-example.json](topology-example.json). The Studio HTTP endpoint is planned. The SQL migration implements the database interfaces marked below. Publication queues review and leaves the active baseline untouched.
 
 ## Studio source parameters and publication mapping
