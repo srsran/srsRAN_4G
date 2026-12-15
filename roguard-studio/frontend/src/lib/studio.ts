@@ -353,6 +353,7 @@ type StudioState = {
   setSelected: (ids: string[]) => void;
   edit: (fn: (t: Topology) => void, history?: boolean) => void;
   load: (t: Topology) => void;
+  loadDraft: (t: Topology) => void;
   saved: (t: Topology, requested: Topology) => void;
   undo: () => void;
   redo: () => void;
@@ -397,6 +398,8 @@ export const useStudio = create<StudioState>((set, get) => ({
       future: [],
       selected: [],
     }),
+  loadDraft: (t) =>
+    set({ topology: copy(t), dirty: true, past: [], future: [], selected: [] }),
   saved: (t, requested) =>
     set((s) => {
       if (s.topology.id !== t.id) return {};
@@ -655,15 +658,25 @@ export function renewSession(): Promise<unknown> {
   return sessionRequest;
 }
 
+export class StudioApiError extends Error {
+  constructor(message: string, readonly status: number, readonly publicationAttempted?: boolean) {
+    super(message);
+  }
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  request?: Pick<RequestInit, "headers" | "signal">,
 ): Promise<T> {
+  const headers = new Headers(request?.headers);
+  if (body !== undefined) headers.set("Content-Type", "application/json");
   const options: RequestInit = {
     method,
     credentials: "same-origin",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
+    signal: request?.signal,
     body: body === undefined ? undefined : JSON.stringify(body),
   };
   let res = await fetch("/api" + path, options);
@@ -676,7 +689,8 @@ export async function api<T>(
   const data = await res.json();
   if (!res.ok) {
     const d = data?.error?.message ?? data?.detail ?? data;
-    throw new Error(typeof d === "string" ? d : JSON.stringify(d, null, 2));
+    throw new StudioApiError(typeof d === "string" ? d : JSON.stringify(d, null, 2), res.status,
+      data?.error?.details?.publication_attempted);
   }
   return data;
 }
